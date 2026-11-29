@@ -1,6 +1,6 @@
 app [event!] { pf: platform "../../bench/platform/main.roc" }
 
-## Must not compile (roc-cbor 0.2.0, MODULES.md 5.1): a wrapper around `D1.all!` with the old long `Parseable` form. D1 now needs `Readable(errs)`, whose error row also has `MissingRequiredField(Str)`.
+## Must not compile (roc-cbor 0.2.0, MODULES.md 5.1): a wrapper around `D1.all!` with the old long `Parseable` form. D1 now needs `Readable` (roc-cbor 0.6.0: the closed error `Cbor.Error`), and an open row `[InvalidCbor(U64), ..errs]` does not fit it.
 ## `conformance/must-not-compile.sh` runs `roc check` on it. Its pair is `cbor_readable_ok.roc`.
 import pf.Worker
 import pf.Request

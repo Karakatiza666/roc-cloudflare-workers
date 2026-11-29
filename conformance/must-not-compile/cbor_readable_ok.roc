@@ -1,6 +1,6 @@
 app [event!] { pf: platform "../../bench/platform/main.roc" }
 
-## Control: the same wrapper with `Cbor.Readable(errs)` compiles.
+## Control: the same wrapper with `Cbor.Readable` compiles.
 ## `conformance/must-not-compile.sh` runs `roc check` on it. Its pair is `cbor_parseable_long_bad.roc`.
 import pf.Worker
 import pf.Request
@@ -12,7 +12,7 @@ import pf.Cbor
 
 db = D1.binding("DB")
 
-all_rows! : Str => Try(rows, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable(errs)]
+all_rows! : Str => Try(rows, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable]
 all_rows! = |sql| db.all!(sql, Sql.none)
 
 fetch! : Request => Try(Response, [])

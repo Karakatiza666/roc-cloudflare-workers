@@ -31,7 +31,7 @@ WebSocket :: { ref : Js.Ref, protocol : Str, extensions : Try(List(Str), [NotRep
 	Message := [Text(Str), Bytes(List(U8))].{
 		is_eq : _
 
-		json : WebSocket.Message -> Try(a, [BadData(Str)]) where [a.Json.Parseable([InvalidJson(Str), ..errs])]
+		json : WebSocket.Message -> Try(a, [BadData(Str)]) where [a.Json.Parseable([InvalidJson(Str)])]
 		json = |msg| match msg {
 			Text(s) => Json.parse(s).map_err(|e| BadData(Str.inspect(e)))
 			Bytes(_) => Err(BadData("a bytes frame, not a text frame"))

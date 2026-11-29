@@ -17,7 +17,7 @@ Queue(a) :: { name : Str, content_type : Str, write : a -> Js, read : List(U8) -
 	## 2^53 or more (a `BigInt` in JS) is decimal text, a `List(U8)` and a `Cbor.Bytes` are base64 text, a `Dec` with a
 	## fraction is a number. The read takes decimal text for an integer type (`IntFromText`), so a `U64`, a `U128` and an
 	## `I128` round-trip (up to 39 digits). The read takes base64 text for a `List(U8)` and a `Cbor.Bytes` (`BytesFromBase64`).
-	json : Str -> Queue(a) where [a.Cbor.Writable, a.Cbor.Readable(errs)]
+	json : Str -> Queue(a) where [a.Cbor.Writable, a.Cbor.Readable]
 	json = |name| Queue.{
 		name,
 		content_type: "json",
@@ -31,7 +31,7 @@ Queue(a) :: { name : Str, content_type : Str, write : a -> Js, read : List(U8) -
 
 	## The content type "v8" (the structured clone of Workers): also a `BigInt`, and a `Cbor.Bytes` field reaches a
 	## JS consumer as a `Uint8Array`.
-	v8 : Str -> Queue(a) where [a.Cbor.Writable, a.Cbor.Readable(errs)]
+	v8 : Str -> Queue(a) where [a.Cbor.Writable, a.Cbor.Readable]
 	v8 = |name| Queue.{
 		name,
 		content_type: "v8",
@@ -43,7 +43,7 @@ Queue(a) :: { name : Str, content_type : Str, write : a -> Js, read : List(U8) -
 	## flight after the deploy: a `List(U8)` that 0.2.3 wrote is an array of integers (`BytesFromArray`, with
 	## `PaddedNumbers`, `Cbor.legacy_0_2`). For the consumer of one deploy, until the old messages are gone (MODULES.md 1,
 	## "Migration from platform 0.0.9"). Then use the queue constant again.
-	legacy_0_2 : Queue(a) -> Queue(a) where [a.Cbor.Readable(errs)]
+	legacy_0_2 : Queue(a) -> Queue(a) where [a.Cbor.Readable]
 	legacy_0_2 = |q| {
 		json_int : List(Cbor.Leniency)
 		json_int = if (q.content_type == "json") [IntFromText, BytesFromBase64] else []

@@ -19,16 +19,16 @@ D1 :: { name : Str }.{
 	declare = |b| { name: b.name, kind: "d1", props: [] }
 
 	## The rows as the type of the call: `rows : List(Pkg)`. To `Body.default_max` bytes of CBOR.
-	all : D1, Str, params -> Io(rows, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable(errs), params.Cbor.Writable]
+	all : D1, Str, params -> Io(rows, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable, params.Cbor.Writable]
 	all = |db, sql, params| all_io(start(db), sql, Cbor.encode(params), Body.default_max)
 
-	all! : D1, Str, params => Try(rows, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable(errs), params.Cbor.Writable]
+	all! : D1, Str, params => Try(rows, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable, params.Cbor.Writable]
 	all! = |db, sql, params| Io.run!(all(db, sql, params))
 
-	all_with : D1, Str, params, { max_bytes : U64 } -> Io(rows, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable(errs), params.Cbor.Writable]
+	all_with : D1, Str, params, { max_bytes : U64 } -> Io(rows, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable, params.Cbor.Writable]
 	all_with = |db, sql, params, opts| all_io(start(db), sql, Cbor.encode(params), opts.max_bytes)
 
-	all_with! : D1, Str, params, { max_bytes : U64 } => Try(rows, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable(errs), params.Cbor.Writable]
+	all_with! : D1, Str, params, { max_bytes : U64 } => Try(rows, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable, params.Cbor.Writable]
 	all_with! = |db, sql, params, opts| Io.run!(all_with(db, sql, params, opts))
 
 	## `all` with the rows as tuples (D1 `raw()`): `rows : List((Str, I64))`. The tuple has one item for each column of the SELECT, in
@@ -37,29 +37,29 @@ D1 :: { name : Str }.{
 	## `Try(a, [Null])` item (a tuple has no keys). In a record (`all`, `first`) a NULL is a missing key: it reads into
 	## `x ?: a` (absent) or `x : Try(a, [Missing])` (`Err(Missing)`), and a required field is `BadData` (roc-cbor 0.2.2).
 	## A `Bool` item or field reads 0 and 1.
-	all_tuples : D1, Str, params -> Io(rows, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable(errs), params.Cbor.Writable]
+	all_tuples : D1, Str, params -> Io(rows, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable, params.Cbor.Writable]
 	all_tuples = |db, sql, params| all_tuples_io(start(db), sql, Cbor.encode(params), Body.default_max)
 
-	all_tuples! : D1, Str, params => Try(rows, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable(errs), params.Cbor.Writable]
+	all_tuples! : D1, Str, params => Try(rows, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable, params.Cbor.Writable]
 	all_tuples! = |db, sql, params| Io.run!(all_tuples(db, sql, params))
 
-	all_tuples_with : D1, Str, params, { max_bytes : U64 } -> Io(rows, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable(errs), params.Cbor.Writable]
+	all_tuples_with : D1, Str, params, { max_bytes : U64 } -> Io(rows, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable, params.Cbor.Writable]
 	all_tuples_with = |db, sql, params, opts| all_tuples_io(start(db), sql, Cbor.encode(params), opts.max_bytes)
 
-	all_tuples_with! : D1, Str, params, { max_bytes : U64 } => Try(rows, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable(errs), params.Cbor.Writable]
+	all_tuples_with! : D1, Str, params, { max_bytes : U64 } => Try(rows, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable, params.Cbor.Writable]
 	all_tuples_with! = |db, sql, params, opts| Io.run!(all_tuples_with(db, sql, params, opts))
 
 	## The first row (D1 `first()`), or `NotFound`.
-	first : D1, Str, params -> Io(row, [NotFound, Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [row.Cbor.Readable(errs), params.Cbor.Writable]
+	first : D1, Str, params -> Io(row, [NotFound, Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [row.Cbor.Readable, params.Cbor.Writable]
 	first = |db, sql, params| first_io(start(db), sql, Cbor.encode(params), Body.default_max)
 
-	first! : D1, Str, params => Try(row, [NotFound, Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [row.Cbor.Readable(errs), params.Cbor.Writable]
+	first! : D1, Str, params => Try(row, [NotFound, Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [row.Cbor.Readable, params.Cbor.Writable]
 	first! = |db, sql, params| Io.run!(first(db, sql, params))
 
-	first_with : D1, Str, params, { max_bytes : U64 } -> Io(row, [NotFound, Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [row.Cbor.Readable(errs), params.Cbor.Writable]
+	first_with : D1, Str, params, { max_bytes : U64 } -> Io(row, [NotFound, Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [row.Cbor.Readable, params.Cbor.Writable]
 	first_with = |db, sql, params, opts| first_io(start(db), sql, Cbor.encode(params), opts.max_bytes)
 
-	first_with! : D1, Str, params, { max_bytes : U64 } => Try(row, [NotFound, Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [row.Cbor.Readable(errs), params.Cbor.Writable]
+	first_with! : D1, Str, params, { max_bytes : U64 } => Try(row, [NotFound, Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [row.Cbor.Readable, params.Cbor.Writable]
 	first_with! = |db, sql, params, opts| Io.run!(first_with(db, sql, params, opts))
 
 	## A write: D1 `run()`, and its `meta`.
@@ -128,43 +128,43 @@ D1 :: { name : Str }.{
 
 	## A D1 session (Sessions API): the query functions of `D1` (not `exec`), and `bookmark!`.
 	Session :: { ref : Js.Ref }.{
-		all : D1.Session, Str, params -> Io(rows, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable(errs), params.Cbor.Writable]
+		all : D1.Session, Str, params -> Io(rows, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable, params.Cbor.Writable]
 		all = |s, sql, params| all_io(session_start(s), sql, Cbor.encode(params), Body.default_max)
 
-		all! : D1.Session, Str, params => Try(rows, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable(errs), params.Cbor.Writable]
+		all! : D1.Session, Str, params => Try(rows, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable, params.Cbor.Writable]
 		all! = |s, sql, params| Io.run!(all(s, sql, params))
 
-		all_with : D1.Session, Str, params, { max_bytes : U64 } -> Io(rows, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable(errs), params.Cbor.Writable]
+		all_with : D1.Session, Str, params, { max_bytes : U64 } -> Io(rows, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable, params.Cbor.Writable]
 		all_with = |s, sql, params, opts| all_io(session_start(s), sql, Cbor.encode(params), opts.max_bytes)
 
-		all_with! : D1.Session, Str, params, { max_bytes : U64 } => Try(rows, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable(errs), params.Cbor.Writable]
+		all_with! : D1.Session, Str, params, { max_bytes : U64 } => Try(rows, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable, params.Cbor.Writable]
 		all_with! = |s, sql, params, opts| Io.run!(all_with(s, sql, params, opts))
 
 		## `all` with the rows as tuples (D1 `raw()`): `rows : List((Str, I64))`. The tuple has one item for each column of the SELECT, in
 		## its order, so the caller keeps the order in the SQL. About twice as fast as `all` for 200 rows (PLAN.md 8g). The same
 		## limit and integer rules as `all`; `BadData` names the column by its index (from 0), not by name.
-		all_tuples : D1.Session, Str, params -> Io(rows, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable(errs), params.Cbor.Writable]
+		all_tuples : D1.Session, Str, params -> Io(rows, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable, params.Cbor.Writable]
 		all_tuples = |s, sql, params| all_tuples_io(session_start(s), sql, Cbor.encode(params), Body.default_max)
 
-		all_tuples! : D1.Session, Str, params => Try(rows, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable(errs), params.Cbor.Writable]
+		all_tuples! : D1.Session, Str, params => Try(rows, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable, params.Cbor.Writable]
 		all_tuples! = |s, sql, params| Io.run!(all_tuples(s, sql, params))
 
-		all_tuples_with : D1.Session, Str, params, { max_bytes : U64 } -> Io(rows, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable(errs), params.Cbor.Writable]
+		all_tuples_with : D1.Session, Str, params, { max_bytes : U64 } -> Io(rows, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable, params.Cbor.Writable]
 		all_tuples_with = |s, sql, params, opts| all_tuples_io(session_start(s), sql, Cbor.encode(params), opts.max_bytes)
 
-		all_tuples_with! : D1.Session, Str, params, { max_bytes : U64 } => Try(rows, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable(errs), params.Cbor.Writable]
+		all_tuples_with! : D1.Session, Str, params, { max_bytes : U64 } => Try(rows, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable, params.Cbor.Writable]
 		all_tuples_with! = |s, sql, params, opts| Io.run!(all_tuples_with(s, sql, params, opts))
 
-		first : D1.Session, Str, params -> Io(row, [NotFound, Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [row.Cbor.Readable(errs), params.Cbor.Writable]
+		first : D1.Session, Str, params -> Io(row, [NotFound, Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [row.Cbor.Readable, params.Cbor.Writable]
 		first = |s, sql, params| first_io(session_start(s), sql, Cbor.encode(params), Body.default_max)
 
-		first! : D1.Session, Str, params => Try(row, [NotFound, Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [row.Cbor.Readable(errs), params.Cbor.Writable]
+		first! : D1.Session, Str, params => Try(row, [NotFound, Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [row.Cbor.Readable, params.Cbor.Writable]
 		first! = |s, sql, params| Io.run!(first(s, sql, params))
 
-		first_with : D1.Session, Str, params, { max_bytes : U64 } -> Io(row, [NotFound, Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [row.Cbor.Readable(errs), params.Cbor.Writable]
+		first_with : D1.Session, Str, params, { max_bytes : U64 } -> Io(row, [NotFound, Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [row.Cbor.Readable, params.Cbor.Writable]
 		first_with = |s, sql, params, opts| first_io(session_start(s), sql, Cbor.encode(params), opts.max_bytes)
 
-		first_with! : D1.Session, Str, params, { max_bytes : U64 } => Try(row, [NotFound, Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [row.Cbor.Readable(errs), params.Cbor.Writable]
+		first_with! : D1.Session, Str, params, { max_bytes : U64 } => Try(row, [NotFound, Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [row.Cbor.Readable, params.Cbor.Writable]
 		first_with! = |s, sql, params, opts| Io.run!(first_with(s, sql, params, opts))
 
 		run : D1.Session, Str, params -> Io(Sql.Info, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown)])]) where [params.Cbor.Writable]
@@ -212,11 +212,11 @@ D1 :: { name : Str }.{
 		info : D1.Result -> Sql.Info
 		info = |r| r.info
 
-		all : D1.Result -> Try(rows, [Infra([BadData(Str)])]) where [rows.Cbor.Readable(errs)]
+		all : D1.Result -> Try(rows, [Infra([BadData(Str)])]) where [rows.Cbor.Readable]
 		all = |r| SqlRules.typed(r.rows).map_err(|BadData(text)| Infra(BadData(text)))
 
 		## The first row, or `NotFound`.
-		first : D1.Result -> Try(row, [NotFound, Infra([BadData(Str)])]) where [row.Cbor.Readable(errs)]
+		first : D1.Result -> Try(row, [NotFound, Infra([BadData(Str)])]) where [row.Cbor.Readable]
 		first = |r| match first_item(r.rows) {
 			Ok(bytes) => SqlRules.typed(bytes).map_err(|BadData(text)| Infra(BadData(text)))
 			Err(Empty) => Err(NotFound)
@@ -245,7 +245,7 @@ bound = |at, sql, params| {
 	}
 }
 
-all_io : At, Str, List(U8), U64 -> Io(rows, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable(errs)]
+all_io : At, Str, List(U8), U64 -> Io(rows, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable]
 all_io = |at, sql, params, max| {
 	b = bound(at, sql, params)
 	s = b.stmt
@@ -262,7 +262,7 @@ all_io = |at, sql, params, max| {
 	)
 }
 
-first_io : At, Str, List(U8), U64 -> Io(row, [NotFound, Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [row.Cbor.Readable(errs)]
+first_io : At, Str, List(U8), U64 -> Io(row, [NotFound, Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [row.Cbor.Readable]
 first_io = |at, sql, params, max| {
 	b = bound(at, sql, params)
 	s = b.stmt
@@ -314,7 +314,7 @@ rows_io = |at, sql, params, max| {
 
 ## `raw()` with no column names, then `pf.pack`: the rows as CBOR arrays, read as tuples. `raw()` does not send the keys, so
 ## the host writes less and the parser has no key to match (PLAN.md 8g, P1).
-all_tuples_io : At, Str, List(U8), U64 -> Io(rows, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable(errs)]
+all_tuples_io : At, Str, List(U8), U64 -> Io(rows, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable]
 all_tuples_io = |at, sql, params, max| {
 	b = bound(at, sql, params)
 	s = b.stmt

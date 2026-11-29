@@ -139,7 +139,7 @@ Request :: {
 	text! : Request => Try(Str, [TooLarge, BadData(Str), BodyErr(Io.Thrown)])
 	text! = |r| r.body.text!()
 
-	json! : Request => Try(a, [TooLarge, BadData(Str), BodyErr(Io.Thrown)]) where [a.Json.Parseable([InvalidJson(Str), ..errs])]
+	json! : Request => Try(a, [TooLarge, BadData(Str), BodyErr(Io.Thrown)]) where [a.Json.Parseable([InvalidJson(Str)])]
 	json! = |r| r.body.json!()
 
 	bytes! : Request => Try(List(U8), [TooLarge, BodyErr(Io.Thrown)])

@@ -37,9 +37,9 @@ Service(iface) :: { name : Str, service : Str, entrypoint : Str, iface_name : St
 
 	## `env[name][method](arg)`: the reply is read to the RPC limit of Workers (32 MiB). An `Err` of the callee is
 	## `Remote(err)`.
-	call : Service(iface), Rpc(iface, arg, ret, err), arg -> Io(ret, [Remote(err), Infra([RpcErr(Io.Thrown), BadData(Str)])]) where [arg.Cbor.Writable, ret.Cbor.Readable(e1), err.Cbor.Readable(e2)]
+	call : Service(iface), Rpc(iface, arg, ret, err), arg -> Io(ret, [Remote(err), Infra([RpcErr(Io.Thrown), BadData(Str)])]) where [arg.Cbor.Writable, ret.Cbor.Readable, err.Cbor.Readable]
 	call = |s, m, a| Remote.call([Get(Root("env"), s.name)], 0, m, a, Remote.rpc_max)
 
-	call! : Service(iface), Rpc(iface, arg, ret, err), arg => Try(ret, [Remote(err), Infra([RpcErr(Io.Thrown), BadData(Str)])]) where [arg.Cbor.Writable, ret.Cbor.Readable(e1), err.Cbor.Readable(e2)]
+	call! : Service(iface), Rpc(iface, arg, ret, err), arg => Try(ret, [Remote(err), Infra([RpcErr(Io.Thrown), BadData(Str)])]) where [arg.Cbor.Writable, ret.Cbor.Readable, err.Cbor.Readable]
 	call! = |s, m, a| Io.run!(call(s, m, a))
 }

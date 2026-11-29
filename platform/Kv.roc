@@ -12,7 +12,7 @@ import cbor.Cbor
 Kv(a) :: { name : Str, write : a -> Try(Js, Str), read : List(U8) -> Try(a, Str) }.{
 
 	## Values of the type `a`, as JSON text. A value that JSON cannot show (a `NaN` in an `F64`) is `BadData` of the put.
-	json : Str -> Kv(a) where [a.Json.Encodable(enc), a.Json.Parseable([InvalidJson(Str), ..errs])]
+	json : Str -> Kv(a) where [a.Json.Encodable(enc), a.Json.Parseable([InvalidJson(Str)])]
 	json = |name| Kv.{
 		name,
 		write: |v| Json.to_str_try(v).map_ok(|text| Text(text)).map_err(|e| Str.inspect(e)),
@@ -78,16 +78,16 @@ Kv(a) :: { name : Str, write : a -> Try(Js, Str), read : List(U8) -> Try(a, Str)
 
 	## `getWithMetadata`. The type of the metadata comes from the annotation at the call (MC7). A key with no metadata
 	## has `Err(Missing)` in `metadata`. KV stores the metadata as JSON.
-	get_with_metadata : Kv(a), Str -> Io({ value : a, metadata : Try(m, [Missing]) }, [NotFound, Infra([KvErr(Io.Thrown), BadData(Str), TooLarge])]) where [m.Cbor.Readable(errs)]
+	get_with_metadata : Kv(a), Str -> Io({ value : a, metadata : Try(m, [Missing]) }, [NotFound, Infra([KvErr(Io.Thrown), BadData(Str), TooLarge])]) where [m.Cbor.Readable]
 	get_with_metadata = |kv, key| meta_io(kv, key, Err(MissingField), Body.default_max)
 
-	get_with_metadata! : Kv(a), Str => Try({ value : a, metadata : Try(m, [Missing]) }, [NotFound, Infra([KvErr(Io.Thrown), BadData(Str), TooLarge])]) where [m.Cbor.Readable(errs)]
+	get_with_metadata! : Kv(a), Str => Try({ value : a, metadata : Try(m, [Missing]) }, [NotFound, Infra([KvErr(Io.Thrown), BadData(Str), TooLarge])]) where [m.Cbor.Readable]
 	get_with_metadata! = |kv, key| Io.run!(kv.get_with_metadata(key))
 
-	get_with_metadata_with : Kv(a), Str, { cache_ttl_ms ?: U64, max_bytes ?: U64 } -> Io({ value : a, metadata : Try(m, [Missing]) }, [NotFound, Infra([KvErr(Io.Thrown), BadData(Str), TooLarge])]) where [m.Cbor.Readable(errs)]
+	get_with_metadata_with : Kv(a), Str, { cache_ttl_ms ?: U64, max_bytes ?: U64 } -> Io({ value : a, metadata : Try(m, [Missing]) }, [NotFound, Infra([KvErr(Io.Thrown), BadData(Str), TooLarge])]) where [m.Cbor.Readable]
 	get_with_metadata_with = |kv, key, opts| meta_io(kv, key, opts.?cache_ttl_ms, opts.?max_bytes ?? Body.default_max)
 
-	get_with_metadata_with! : Kv(a), Str, { cache_ttl_ms ?: U64, max_bytes ?: U64 } => Try({ value : a, metadata : Try(m, [Missing]) }, [NotFound, Infra([KvErr(Io.Thrown), BadData(Str), TooLarge])]) where [m.Cbor.Readable(errs)]
+	get_with_metadata_with! : Kv(a), Str, { cache_ttl_ms ?: U64, max_bytes ?: U64 } => Try({ value : a, metadata : Try(m, [Missing]) }, [NotFound, Infra([KvErr(Io.Thrown), BadData(Str), TooLarge])]) where [m.Cbor.Readable]
 	get_with_metadata_with! = |kv, key, opts| Io.run!(kv.get_with_metadata_with(key, opts))
 
 	## `put(key, value)`: a value of 25 MiB or less (KV throws for more: `KvErr`).
@@ -168,12 +168,12 @@ Kv(a) :: { name : Str, write : a -> Try(Js, Str), read : List(U8) -> Try(a, Str)
 		## The metadata is JSON in KV: an integer of 2^53 or more is decimal text there, so an integer type also reads
 		## decimal text (`IntFromText`, up to 39 digits: a `U128` and an `I128` read back), and a `List(U8)` or `Cbor.Bytes` reads base64 text
 		## (`BytesFromBase64`).
-		parse : Kv.Metadata -> Try(m, [Infra([BadData(Str)])]) where [m.Cbor.Readable(errs)]
+		parse : Kv.Metadata -> Try(m, [Infra([BadData(Str)])]) where [m.Cbor.Readable]
 		parse = |md| Cbor.parse_with(md.cbor, { allow: [IntFromText, BytesFromBase64] }).map_err(|e| Infra(BadData(Str.inspect(e))))
 
 		## `parse` that also reads metadata of platform 0.0.9 (roc-cbor 0.2.3): a `List(U8)` is a JSON array of integers
 		## (`Cbor.legacy_0_2`). For a migration once: read it, then `put_with!` the key again with `Kv.Metadata.of`.
-		parse_legacy : Kv.Metadata -> Try(m, [Infra([BadData(Str)])]) where [m.Cbor.Readable(errs)]
+		parse_legacy : Kv.Metadata -> Try(m, [Infra([BadData(Str)])]) where [m.Cbor.Readable]
 		parse_legacy = |md| Cbor.parse_with(md.cbor, { allow: [IntFromText, BytesFromBase64, PaddedNumbers, BytesFromArray] }).map_err(|e| Infra(BadData(Str.inspect(e))))
 	}
 
@@ -249,7 +249,7 @@ get_io = |kv, key, cache_ttl_ms, max| {
 }
 
 ## `getWithMetadata(key, { type: "stream" })`, then `pf.kvMeta`: `{ value: bytes or undefined, metadata: Packed or undefined }`.
-meta_io : Kv(a), Str, Try(U64, [MissingField]), U64 -> Io({ value : a, metadata : Try(m, [Missing]) }, [NotFound, Infra([KvErr(Io.Thrown), BadData(Str), TooLarge])]) where [m.Cbor.Readable(errs)]
+meta_io : Kv(a), Str, Try(U64, [MissingField]), U64 -> Io({ value : a, metadata : Try(m, [Missing]) }, [NotFound, Infra([KvErr(Io.Thrown), BadData(Str), TooLarge])]) where [m.Cbor.Readable]
 meta_io = |kv, key, cache_ttl_ms, max| {
 	read = kv.read
 	Io.new(

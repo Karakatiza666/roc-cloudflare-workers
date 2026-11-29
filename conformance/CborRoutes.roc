@@ -40,7 +40,7 @@ OptRec : { id : I64, note ?: Str }
 MissRec : { id : I64, note : Try(Str, [Missing]) }
 
 ## A helper with the `where` aliases of the module.
-round_trip : a -> Try(a, _) where [a.Cbor.Encodable([]), a.Cbor.Parseable([InvalidCbor(U64), ..errs])]
+round_trip : a -> Try(a, _) where [a.Cbor.Encodable([]), a.Cbor.Parseable(Cbor.Error)]
 round_trip = |value| Cbor.parse(Cbor.encode(value))
 
 ## The path of the item of an `InvalidCbor(pos)`.

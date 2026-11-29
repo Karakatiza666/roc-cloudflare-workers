@@ -23,7 +23,7 @@ Rpc(iface, arg, ret, err) :: { name : Str, iface_name : Str }.{
 	## does not parse is a throw with the text `bad argument: <error>` (the caller gets `RpcErr`). The argument comes from JS
 	## (a JS caller, or the structured clone of a Roc caller), so it reads with `Cbor.js_values`: `undefined` and `null` of
 	## a field are no key (`UndefinedAsNull`, `NullAsAbsent`).
-	on : Rpc(iface, arg, ret, err), (self, arg => Try(ret, err)) -> Rpc.Serves(iface, self) where [arg.Cbor.Readable(errs), ret.Cbor.Writable, err.Cbor.Writable]
+	on : Rpc(iface, arg, ret, err), (self, arg => Try(ret, err)) -> Rpc.Serves(iface, self) where [arg.Cbor.Readable, ret.Cbor.Writable, err.Cbor.Writable]
 	on = |m, f!| Rpc.Serves.{
 		name: m.name,
 		iface_name: m.iface_name,
@@ -38,19 +38,21 @@ Rpc(iface, arg, ret, err) :: { name : Str, iface_name : Str }.{
 
 	## The callee in a Worker (the `rpc` of `Worker.new` and of `Rpc.entrypoint`): `on` with no `self`, as a Worker
 	## entry point has none.
-	on_worker : Rpc(iface, arg, ret, err), (arg => Try(ret, err)) -> Rpc.Serves(iface, {}) where [arg.Cbor.Readable(errs), ret.Cbor.Writable, err.Cbor.Writable]
+	on_worker : Rpc(iface, arg, ret, err), (arg => Try(ret, err)) -> Rpc.Serves(iface, {}) where [arg.Cbor.Readable, ret.Cbor.Writable, err.Cbor.Writable]
 	on_worker = |m, f!| Rpc.on(m, |_, a| f!(a))
 
 	## The bytes of a reply as the result of `call!`: an `Err` of the callee is `Remote(err)`, a reply that does not fit
 	## is `Infra(BadData)`. The reply comes from JS (a JS callee, or the structured clone of a Roc callee): it reads with
 	## `Cbor.js_values` (`UndefinedAsNull`, `NullAsAbsent`).
-	reply_of : List(U8) -> Try(ret, [Infra([BadData(Str)]), Remote(err)]) where [ret.Cbor.Readable(e1), err.Cbor.Readable(e2)]
+	## It reads the structural union of `Reply` (the same derived bytes): a parse into `Reply(ret, err)` with type
+	## variables crashes nightly 2026-11-27 (research/nightly-1127/p1_reply.roc).
+	reply_of : List(U8) -> Try(ret, [Infra([BadData(Str)]), Remote(err)]) where [ret.Cbor.Readable, err.Cbor.Readable]
 	reply_of = |bytes| {
-		r : Try(Reply(ret, err), _)
+		r : Try([Ok(ret), Err(err)], _)
 		r = Cbor.parse_with(bytes, { allow: [UndefinedAsNull, NullAsAbsent] })
 		match r {
-			Ok(Reply.Ok(v)) => Ok(v)
-			Ok(Reply.Err(e)) => Err(Remote(e))
+			Ok(Ok(v)) => Ok(v)
+			Ok(Err(e)) => Err(Remote(e))
 			Err(e) => Err(Infra(BadData(Str.inspect(e))))
 		}
 	}
@@ -102,7 +104,7 @@ Rpc(iface, arg, ret, err) :: { name : Str, iface_name : Str }.{
 	## The `err` of a method with no errors. It has no values. `[]` has no derived codec, so this type has its own: it
 	## writes nothing (it has no values), and a reply `{"Err": ...}` does not parse (`BadData`).
 	NoErr := [].{
-		parser_for : Cbor -> (Cbor.Reader -> Try({ value : Rpc.NoErr, rest : Cbor.Reader }, [InvalidCbor(U64)]))
+		parser_for : Cbor -> (Cbor.Reader -> Try({ value : Rpc.NoErr, rest : Cbor.Reader }, Cbor.Error))
 		parser_for = |_| |_state| Err(InvalidCbor(0))
 
 		encoder_for : Cbor -> (Rpc.NoErr, Cbor.Writer -> Try(Cbor.Writer, []))

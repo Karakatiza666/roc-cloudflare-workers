@@ -19,7 +19,7 @@ SqlRules :: [].{
 
 	## Typed rows (5.1): an integer field also reads canonical decimal text (`int_from_text`), and a parse error is
 	## `BadData` with the column name.
-	typed : List(U8) -> Try(a, [BadData(Str)]) where [a.Cbor.Readable(errs)]
+	typed : List(U8) -> Try(a, [BadData(Str)]) where [a.Cbor.Readable]
 	typed = |bytes| match Cbor.parse_with(bytes, { allow: Cbor.sql_rows.concat([IntFromText]) }) {
 		Ok(v) => Ok(v)
 		Err(InvalidCbor(pos)) => Err(BadData(bad_data(bytes, pos)))
@@ -29,7 +29,7 @@ SqlRules :: [].{
 
 	## Typed rows as arrays (`D1.all_tuples!`): the same integer rules as `typed`. A row is a CBOR array, so the column has
 	## no name: `BadData` gives its index from 0.
-	typed_tuples : List(U8) -> Try(a, [BadData(Str)]) where [a.Cbor.Readable(errs)]
+	typed_tuples : List(U8) -> Try(a, [BadData(Str)]) where [a.Cbor.Readable]
 	typed_tuples = |bytes| match Cbor.parse_with(bytes, { allow: Cbor.sql_rows.concat([IntFromText]) }) {
 		Ok(v) => Ok(v)
 		Err(InvalidCbor(pos)) => Err(BadData(bad_tuple_data(bytes, pos)))

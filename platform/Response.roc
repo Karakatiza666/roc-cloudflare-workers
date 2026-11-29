@@ -101,7 +101,7 @@ Response :: { status : U16, headers : List(Header) ?? [], body : Body ?? Empty, 
 	text! : Response => Try(Str, [Infra([TooLarge, BadData(Str), BodyErr(Io.Thrown)])])
 	text! = |r| r.body.text!().map_err(|e| Infra(e))
 
-	json! : Response => Try(a, [Infra([TooLarge, BadData(Str), BodyErr(Io.Thrown)])]) where [a.Json.Parseable([InvalidJson(Str), ..errs])]
+	json! : Response => Try(a, [Infra([TooLarge, BadData(Str), BodyErr(Io.Thrown)])]) where [a.Json.Parseable([InvalidJson(Str)])]
 	json! = |r| r.body.json!().map_err(|e| Infra(e))
 
 	bytes! : Response => Try(List(U8), [Infra([TooLarge, BodyErr(Io.Thrown)])])

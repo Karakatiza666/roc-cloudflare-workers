@@ -107,13 +107,13 @@ Object(iface) :: { namespace : Str, jurisdiction : Str, target : [Named(Str), Id
 
 	## `stub[method](arg)` with an `Rpc` constant: the reply is read to the RPC limit of Workers (32 MiB). An `Err` of
 	## the callee is `Remote(err)`.
-	call : Object(iface), Rpc(iface, arg, ret, err), arg -> Io(ret, [Remote(err), Infra([RpcErr(Io.Thrown), BadData(Str)])]) where [arg.Cbor.Writable, ret.Cbor.Readable(e1), err.Cbor.Readable(e2)]
+	call : Object(iface), Rpc(iface, arg, ret, err), arg -> Io(ret, [Remote(err), Infra([RpcErr(Io.Thrown), BadData(Str)])]) where [arg.Cbor.Writable, ret.Cbor.Readable, err.Cbor.Readable]
 	call = |obj, m, a| {
 		s = stub_ops(obj)
 		Remote.call(s.ops, s.slot, m, a, Remote.rpc_max)
 	}
 
-	call! : Object(iface), Rpc(iface, arg, ret, err), arg => Try(ret, [Remote(err), Infra([RpcErr(Io.Thrown), BadData(Str)])]) where [arg.Cbor.Writable, ret.Cbor.Readable(e1), err.Cbor.Readable(e2)]
+	call! : Object(iface), Rpc(iface, arg, ret, err), arg => Try(ret, [Remote(err), Infra([RpcErr(Io.Thrown), BadData(Str)])]) where [arg.Cbor.Writable, ret.Cbor.Readable, err.Cbor.Readable]
 	call! = |obj, m, a| Io.run!(call(obj, m, a))
 
 	## The id of the object (`id.toString()`). The runtime makes the id of a named object from the name and the namespace
@@ -204,10 +204,10 @@ Object(iface) :: { namespace : Str, jurisdiction : Str, target : [Named(Str), Id
 
 		## Rows as the type of the call (`rows : List(Row)`), to `Body.default_max` bytes of CBOR: `sql.exec(...).toArray()`,
 		## then `pf.pack`. The integer rules of `D1.all!` (MODULES.md 5.1): `CAST(x AS TEXT)` reads into an `I64`.
-		sql! : Object.Self, Str, params => Try(rows, [Constraint(Sql.Constraint), Infra([SqlErr(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable(errs), params.Cbor.Writable]
+		sql! : Object.Self, Str, params => Try(rows, [Constraint(Sql.Constraint), Infra([SqlErr(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable, params.Cbor.Writable]
 		sql! = |self, sql, params| sql_typed!(self, sql, Cbor.encode(params), Body.default_max)
 
-		sql_with! : Object.Self, Str, params, { max_bytes : U64 } => Try(rows, [Constraint(Sql.Constraint), Infra([SqlErr(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable(errs), params.Cbor.Writable]
+		sql_with! : Object.Self, Str, params, { max_bytes : U64 } => Try(rows, [Constraint(Sql.Constraint), Infra([SqlErr(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable, params.Cbor.Writable]
 		sql_with! = |self, sql, params, opts| sql_typed!(self, sql, Cbor.encode(params), opts.max_bytes)
 
 		## A write: `rowsRead` and `rowsWritten` of the cursor (an object cursor has no `changes` and no last row id).
@@ -506,7 +506,7 @@ Object(iface) :: { namespace : Str, jurisdiction : Str, target : [Named(Str), Id
 	AnyClass : { name : Str, iface_names : List(Str), handlers : List(Str), methods : List(Str), run! : Str, Object.Event => [Respond(Response), Reply(Js), Done, Failed(Str), Unhandled] }
 
 	## A typed value in the sync KV storage of the object (MODULES.md 9): CBOR bytes under one key. A constant (WR1).
-	cell : Str -> Object.Cell(a) where [a.Cbor.Writable, a.Cbor.Readable(errs)]
+	cell : Str -> Object.Cell(a) where [a.Cbor.Writable, a.Cbor.Readable]
 	cell = |key| Object.Cell.{ key, write: |v| Cbor.encode(v), read: |bytes| Cbor.parse(bytes).map_err(|e| Str.inspect(e)) }
 
 	## Each function takes the `Object.Self` and is one `call!` (no wait).
@@ -556,7 +556,7 @@ Object(iface) :: { namespace : Str, jurisdiction : Str, target : [Named(Str), Id
 		## (no write). Else it reads with `Cbor.legacy_0_2` and is written again with the writer of now: `Migrated`.
 		## A value that reads with neither is `BadData`, and the cell does not change (MODULES.md 1, "Migration from
 		## platform 0.0.9").
-		migrate! : Object.Cell(a), Object.Self => Try([Current, Migrated], [NotFound, Infra([BadData(Str), StorageErr(Io.Thrown)])]) where [a.Cbor.Readable(errs)]
+		migrate! : Object.Cell(a), Object.Self => Try([Current, Migrated], [NotFound, Infra([BadData(Str), StorageErr(Io.Thrown)])]) where [a.Cbor.Readable]
 		migrate! = |c, self| {
 			read = c.read
 			match Js.call!(kv_ops("get", [Lit(Text(c.key))])) {
@@ -581,7 +581,7 @@ Object(iface) :: { namespace : Str, jurisdiction : Str, target : [Named(Str), Id
 	## A typed attachment of a socket (MODULES.md 12.1): CBOR bytes in `ws.serializeAttachment`. A constant (WR1), like
 	## `Object.Cell`: the same constant writes and reads, so the stored type and the read type are one. A socket has one
 	## attachment slot: two constants on one socket share it. `name` shows in the `BadData` text only.
-	attachment : Str -> Object.Attachment(a) where [a.Cbor.Writable, a.Cbor.Readable(errs)]
+	attachment : Str -> Object.Attachment(a) where [a.Cbor.Writable, a.Cbor.Readable]
 	attachment = |name| Object.Attachment.{ name, write: |v| Cbor.encode(v), read: |bytes| Cbor.parse(bytes).map_err(|e| Str.inspect(e)) }
 
 	Attachment(a) :: { name : Str, write : a -> List(U8), read : List(U8) -> Try(a, Str) }.{
@@ -611,7 +611,7 @@ Object(iface) :: { namespace : Str, jurisdiction : Str, target : [Named(Str), Id
 
 		## The migration from platform 0.0.9 (roc-cbor 0.2.3) for the attachment of a socket that slept over the deploy:
 		## `Current` when it reads strict, else it reads with `Cbor.legacy_0_2` and is written again (`Migrated`).
-		migrate! : Object.Attachment(a), Object.Socket => Try([Current, Migrated], [NotFound, TooLarge, Infra([BadData(Str)])]) where [a.Cbor.Readable(errs)]
+		migrate! : Object.Attachment(a), Object.Socket => Try([Current, Migrated], [NotFound, TooLarge, Infra([BadData(Str)])]) where [a.Cbor.Readable]
 		migrate! = |att, sock| {
 			read = att.read
 			match Js.call!([Call(Ref(sock.ref), "deserializeAttachment", [])]) {
@@ -706,7 +706,7 @@ sql_ops = |sql, params| [
 	Call(Root("pf"), "sqlExec", [Slot(1), Lit(Text(sql)), Lit(Packed(params))]),
 ]
 
-sql_typed! : Object.Self, Str, List(U8), U64 => Try(rows, [Constraint(Sql.Constraint), Infra([SqlErr(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable(errs)]
+sql_typed! : Object.Self, Str, List(U8), U64 => Try(rows, [Constraint(Sql.Constraint), Infra([SqlErr(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable]
 sql_typed! = |_self, sql, params, max| match Js.call!(sql_ops(sql, params).concat([Call(Slot(2), "toArray", []), Call(Root("pf"), "pack", [Slot(3), Lit(Int(limit(max)))])])) {
 	Ok(Packed(bytes)) => match SqlRules.typed(bytes) {
 		Ok(v) => Ok(v)

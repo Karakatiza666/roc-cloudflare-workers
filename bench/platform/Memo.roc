@@ -13,7 +13,7 @@ import cbor.Cbor
 Memo(a) := { name : Str, max_age_ms : U64, write : a -> List(U8), read : List(U8) -> Try(a, Str) }.{
 
 	## A constant (WR1): it does nothing until `get!`.
-	new : Str, { max_age_ms : U64 } -> Memo(a) where [a.Cbor.Writable, a.Cbor.Readable(errs)]
+	new : Str, { max_age_ms : U64 } -> Memo(a) where [a.Cbor.Writable, a.Cbor.Readable]
 	new = |name, opts| Memo.{
 		name,
 		max_age_ms: opts.max_age_ms,

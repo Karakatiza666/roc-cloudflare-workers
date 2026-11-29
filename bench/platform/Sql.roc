@@ -100,7 +100,7 @@ Sql := [Null, Int(I64), Real(F64), Text(Str), Blob(List(U8))].{
 		encoder_for : CborPkg -> (Sql.Blob, CborPkg.Writer -> Try(CborPkg.Writer, err))
 		encoder_for = |_| |Sql.Blob.Blob(list), w| CborPkg.encode_tagged(64, Cbor.bytes(list), w)
 
-		parser_for : CborPkg -> (CborPkg.Reader -> Try({ value : Sql.Blob, rest : CborPkg.Reader }, [InvalidCbor(U64)]))
+		parser_for : CborPkg -> (CborPkg.Reader -> Try({ value : Sql.Blob, rest : CborPkg.Reader }, CborPkg.Error))
 		parser_for = |enc| |state| {
 			start = match CborPkg.peek(enc, state)? {
 				Tag(64) => CborPkg.parse_cbor_tag(enc, state)?.rest

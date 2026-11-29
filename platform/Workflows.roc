@@ -116,7 +116,7 @@ Workflows(a) := { name : Str, write : a -> Try(Str, Str) }.{
 	Status := { state : Workflows.State, error : Try(Io.Thrown, [NotSet]), output_json : Try(Str, [NotSet]) }.{
 
 		## The output as the type of the call: `NotSet` while the instance has none.
-		output : Workflows.Status -> Try(out, [NotSet, Infra([BadData(Str)])]) where [out.Json.Parseable([InvalidJson(Str), ..errs])]
+		output : Workflows.Status -> Try(out, [NotSet, Infra([BadData(Str)])]) where [out.Json.Parseable([InvalidJson(Str)])]
 		output = |s| match s.output_json {
 			Ok(text) => Json.parse(text).map_err(|e| Infra(BadData(Str.inspect(e))))
 			Err(NotSet) => Err(NotSet)

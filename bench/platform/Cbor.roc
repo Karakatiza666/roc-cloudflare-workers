@@ -1,4 +1,4 @@
-## Typed data as CBOR (MODULES.md MC5, API.md 5.2). The module wraps `Cbor` of the package `roc-cbor` 0.5.0, so an app
+## Typed data as CBOR (MODULES.md MC5, API.md 5.2). The module wraps `Cbor` of the package `roc-cbor` 0.6.0, so an app
 ## needs no `cbor` entry in its header: `import pf.Cbor`. Each type here is an alias of the type of the package, not a new
 ## type. An app that also adds the same package URL gets the same types, and values pass between the two.
 ##
@@ -12,9 +12,10 @@
 ## | `legacy_0_2` | value | `[PaddedNumbers, BytesFromArray]`: the leniencies that read the bytes of roc-cbor 0.2.3 (platform 0.0.9), for a migration once. |
 ## | `U8Array` | type | `Cbor.U8Array`: bytes as an array of integers 0 to 255, for a JS peer that needs a plain array (Workers AI `image`, `audio`). `u8_array(list)` makes one. |
 ## | `Step` | type | `Cbor.Step`: one step of a path (`Index` or `Key`). |
-## | `Parseable(errs)` | `where` alias | `Cbor.Parseable(errs)`: a type that `parse` can read. |
+## | `Error` | type | `Cbor.Error`: `[InvalidCbor(U64), MissingRequiredField(Str)]`, the error of each read. |
+## | `Parseable(errs)` | `where` alias | `Cbor.Parseable(errs)`: a type that `parse` can read. `errs` is `Cbor.Error`. |
 ## | `Encodable(err)` | `where` alias | `Cbor.Encodable(err)`: a type that `encode` can write. |
-## | `Readable(errs)` | `where` alias | `Cbor.Readable(errs)`: `Parseable` with `InvalidCbor(U64)` and `MissingRequiredField(Str)` in the error row. |
+## | `Readable` | `where` alias | `Cbor.Readable`: the same as `Parseable(Cbor.Error)`. |
 ## | `Writable` | `where` alias | `Cbor.Writable`: the same as `Encodable([])`. |
 ## | `Format` | type | `Cbor`: the encoding value of a custom `parser_for` or `encoder_for`. |
 ## | `Reader` | type | `Cbor.Reader`: the read position of a custom `parser_for`. `State` is the same type (the name of 0.2). |
@@ -80,8 +81,13 @@ Cbor :: [].{
 	## The same type as `Step` of the package.
 	Step : CborPkg.Step
 
+	## The error of each read (roc-cbor 0.6.0): `InvalidCbor(pos)`, with the byte position of the problem, or
+	## `MissingRequiredField(name)` from the derived parser of a record. From nightly 2026-11-14 the format owns the
+	## error type of a derived parser, so the error row is closed. The same type as `Error` of the package.
+	Error : CborPkg.Error
+
 	## A type that `parse` can read. Use it in the `where` clause of a function that calls `parse` (or a D1 read) with a
-	## type variable: `where [a.Cbor.Parseable([InvalidCbor(U64), ..errs])]`.
+	## type variable: `where [a.Cbor.Parseable(Cbor.Error)]`, or the short form `where [a.Cbor.Readable]`.
 	## The same constraint as `Parseable` of the package.
 	a.Parseable(errs) :
 		where [
@@ -96,12 +102,12 @@ Cbor :: [].{
 			a.encoder_for : CborPkg -> (a, CborPkg.Writer -> Try(CborPkg.Writer, err)),
 		]
 
-	## The short form of `Parseable`: `where [a.Cbor.Readable(errs)]` is `where [a.Cbor.Parseable([InvalidCbor(U64), MissingRequiredField(Str), ..errs])]`.
+	## The short form of `Parseable(Cbor.Error)`: `where [a.Cbor.Readable]`.
 	## A function with it can `match` on `InvalidCbor(pos)` and `MissingRequiredField(field)`.
 	## The same constraint as `Readable` of the package.
-	a.Readable(errs) :
+	a.Readable :
 		where [
-			a.parser_for : CborPkg -> (CborPkg.Reader -> Try({ value : a, rest : CborPkg.Reader }, [InvalidCbor(U64), MissingRequiredField(Str), ..errs])),
+			a.parser_for : CborPkg -> (CborPkg.Reader -> Try({ value : a, rest : CborPkg.Reader }, CborPkg.Error)),
 		]
 
 	## The short form of `Encodable([])`: `where [a.Cbor.Writable]`.
@@ -112,7 +118,7 @@ Cbor :: [].{
 		]
 
 	## The encoding value. A custom `parser_for` or `encoder_for` in an app takes it as its argument:
-	## `parser_for : Cbor.Format -> (Cbor.Reader -> Try({ value : T, rest : Cbor.Reader }, [InvalidCbor(U64)]))`,
+	## `parser_for : Cbor.Format -> (Cbor.Reader -> Try({ value : T, rest : Cbor.Reader }, Cbor.Error))`,
 	## `encoder_for : Cbor.Format -> (T, Cbor.Writer -> Try(Cbor.Writer, err))`.
 	## The methods of the codec protocol (`enc.parse_str(state)`) are found by static dispatch on it.
 	## The same type as `Cbor` of the package.
@@ -146,22 +152,22 @@ Cbor :: [].{
 	## Reads one CBOR item of the type `a` from all of `raw`. The type comes from the annotation.
 	## The error is `InvalidCbor(pos)`, with the byte position of the problem, or `MissingRequiredField(name)` from the
 	## derived parser of a record. Bytes after the item are an error at the position of the first extra byte.
-	parse : List(U8) -> Try(a, [InvalidCbor(U64), ..errs]) where [a.Parseable([InvalidCbor(U64), ..errs])]
+	parse : List(U8) -> Try(a, CborPkg.Error) where [a.Parseable(CborPkg.Error)]
 	parse = |raw| CborPkg.parse(raw)
 
 	## Like `parse`, with record fields in camelCase: `user_id` is read from `userId`.
-	parse_camel : List(U8) -> Try(a, [InvalidCbor(U64), ..errs]) where [a.Parseable([InvalidCbor(U64), ..errs])]
+	parse_camel : List(U8) -> Try(a, CborPkg.Error) where [a.Parseable(CborPkg.Error)]
 	parse_camel = |raw| CborPkg.parse_with(raw, { fields: Camel })
 
 	## Like `parse`, with options: `{ fields: Camel, allow: [IntFromText] }`. Each field is optional, `{}` is the same as `parse`.
 	## `allow: [IntFromText]` reads an integer type also from text that is a canonical decimal integer in its range.
-	parse_with : List(U8), CborPkg.Options -> Try(a, [InvalidCbor(U64), ..errs]) where [a.Parseable([InvalidCbor(U64), ..errs])]
+	parse_with : List(U8), CborPkg.Options -> Try(a, CborPkg.Error) where [a.Parseable(CborPkg.Error)]
 	parse_with = |raw, options| CborPkg.parse_with(raw, options)
 
 	## Reads bytes that roc-cbor 0.2.3 wrote (platform 0.0.9): `parse_with(raw, { allow: legacy_0_2 })`. For a migration
 	## once: read each old value with it and write it again with `encode` (`Object.Cell.migrate!` does both for a cell).
 	## Do not keep it as the read of each request: new data reads strict.
-	parse_legacy : List(U8) -> Try(a, [InvalidCbor(U64), ..errs]) where [a.Parseable([InvalidCbor(U64), ..errs])]
+	parse_legacy : List(U8) -> Try(a, CborPkg.Error) where [a.Parseable(CborPkg.Error)]
 	parse_legacy = |raw| CborPkg.parse_with(raw, { allow: [PaddedNumbers, BytesFromArray] })
 
 	## The path from the root to the item that starts at byte `pos`: the array indexes and the map keys.

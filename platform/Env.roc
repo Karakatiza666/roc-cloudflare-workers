@@ -14,7 +14,7 @@ Env :: [].{
 
 	## A JSON var: an object of the Wrangler config (`JSON.stringify` in JS, then `Json.parse`), or a text var with
 	## JSON text. A value that does not fit the type is `BadData`.
-	json! : Str => Try(a, [Infra([MissingEnv(Str), BadData(Str)])]) where [a.Json.Parseable([InvalidJson(Str), ..errs])]
+	json! : Str => Try(a, [Infra([MissingEnv(Str), BadData(Str)])]) where [a.Json.Parseable([InvalidJson(Str)])]
 	json! = |name| {
 		text = match Js.call!([Get(Root("env"), name)]) {
 			Ok(Text(s)) => s

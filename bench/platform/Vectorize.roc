@@ -12,7 +12,7 @@ import Body
 Vectorize(meta) := { name : Str, write : meta -> Try(Str, Str), read : Str -> Try(meta, Str) }.{
 
 	## A constant (WR1): the name of the binding and the codecs of the metadata.
-	json : Str -> Vectorize(meta) where [meta.Json.Encodable(enc), meta.Json.Parseable([InvalidJson(Str), ..errs])]
+	json : Str -> Vectorize(meta) where [meta.Json.Encodable(enc), meta.Json.Parseable([InvalidJson(Str)])]
 	json = |name| Vectorize.{ name, write: |m| Json.to_str_try(m).map_err(|e| Str.inspect(e)), read: |text| Json.parse(text).map_err(|e| Str.inspect(e)) }
 
 	## The binding for the manifest (`Worker.new({ bindings: [...] })`, MODULES.md 3): the kind `vectorize`.

@@ -269,10 +269,12 @@ Typed data of the app (`MODULES.md` MC5) does not become a `Js` tree. It crosses
 
 A `null` in a record (roc-cbor 0.5.0): the writer writes `null` for `Err(Null)` (and `Sql.null`) in a record field, and the strict reader gives a `null` value to the reader of the field. Each read path of a module has its own leniencies (the option `allow`, `MODULES.md` 1, "Null in a record"): a value from JS (an RPC argument or reply, a message of `Queue.json` and `Queue.v8`, the result of `Ai.run!`) reads with `Cbor.js_values` (`UndefinedAsNull`, `NullAsAbsent`: `undefined` and `null` of a field are no key), a D1 row with `Cbor.sql_rows` and `IntFromText`, data that Roc wrote and stores (a cell, a `Memo` value, an attachment) strict. A list item, a tuple item, a `Dict` value and the root keep `null` as `Err(Null)` of a `Try(a, [Null])`. No platform type has a `Try(a, [Null])` field in a record (checked in 0.0.2).
 
-The platform module `Cbor` (`platform/Cbor.roc`) and roc-cbor 0.5.0:
+The platform module `Cbor` (`platform/Cbor.roc`) and roc-cbor 0.6.0:
 
 | Item | Detail |
 | --- | --- |
+| `Cbor.Error` | `[InvalidCbor(U64), MissingRequiredField(Str)]`, the error of each read (roc-cbor 0.6.0). `parse`, `parse_with`, `parse_camel` and `parse_legacy` give it, closed. A custom `parser_for` gives it too: `parser_for : Cbor.Format -> (Cbor.Reader -> Try({ value : T, rest : Cbor.Reader }, Cbor.Error))`. |
+| `Cbor.Readable` | `where [a.Cbor.Readable]`, the same as `where [a.Cbor.Parseable(Cbor.Error)]`. It has no type argument (0.0.10: `Readable(errs)`). |
 | `Cbor.Reader` | The read position of a custom `parser_for` (`Cbor.Reader` of the package). `Cbor.State` is the same type (the name of 0.4 and before). |
 | `Cbor.Writer` | The output of a custom `encoder_for`: `encoder_for : Cbor.Format -> (T, Cbor.Writer -> Try(Cbor.Writer, err))`. 0.4 gave a `List(U8)`. The writer counts the items of each level. |
 | `Cbor.Options` | `{ fields ?: [Snake, Camel], allow ?: List(Cbor.Leniency), duplicate_keys ?: .., unknown_fields ?: .., max_depth ?: .., max_items ?: .., ignore_tags ?: .., unions ?: .. }`. The strict reader is the default (`allow: []`). |

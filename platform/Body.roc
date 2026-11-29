@@ -28,7 +28,7 @@ Body := [Empty, Text(Str), Bytes(List(U8)), Stream(Js.Ref)].{
 	}
 
 	## The body as JSON, to `default_max` bytes. A parse error is `BadData` (MODULES.md 15).
-	json! : Body => Try(a, [TooLarge, BadData(Str), BodyErr(Io.Thrown)]) where [a.Json.Parseable([InvalidJson(Str), ..errs])]
+	json! : Body => Try(a, [TooLarge, BadData(Str), BodyErr(Io.Thrown)]) where [a.Json.Parseable([InvalidJson(Str)])]
 	json! = |body| {
 		text = text!(body)?
 		Json.parse(text).map_err(|e| BadData(Str.inspect(e)))

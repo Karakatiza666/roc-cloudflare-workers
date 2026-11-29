@@ -17,15 +17,15 @@ Ai :: { name : Str }.{
 	declare = |b| { name: b.name, kind: "ai", props: [] }
 
 	## `run(model, input)`: the output as the type of the call (MC7).
-	run : Ai, Str, input -> Io(out, [Infra([AiErr(Io.Thrown), BadData(Str), TooLarge])]) where [input.Cbor.Writable, out.Cbor.Readable(errs)]
+	run : Ai, Str, input -> Io(out, [Infra([AiErr(Io.Thrown), BadData(Str), TooLarge])]) where [input.Cbor.Writable, out.Cbor.Readable]
 	run = |ai, model, input| run_io(ai, model, input, { gateway: Err(NoGateway), max_bytes: Body.default_max })
 
-	run! : Ai, Str, input => Try(out, [Infra([AiErr(Io.Thrown), BadData(Str), TooLarge])]) where [input.Cbor.Writable, out.Cbor.Readable(errs)]
+	run! : Ai, Str, input => Try(out, [Infra([AiErr(Io.Thrown), BadData(Str), TooLarge])]) where [input.Cbor.Writable, out.Cbor.Readable]
 	run! = |ai, model, input| Io.run!(run(ai, model, input))
 
 	## `gateway`: the `gateway` option of `run` (AI Gateway). `cache_ttl_ms` is `cacheTtl` in seconds, rounded up (MC10).
 	## `max_bytes`: the limit of the output (default `Body.default_max`, MC11).
-	run_with : Ai, Str, input, Ai.Options -> Io(out, [Infra([AiErr(Io.Thrown), BadData(Str), TooLarge])]) where [input.Cbor.Writable, out.Cbor.Readable(errs)]
+	run_with : Ai, Str, input, Ai.Options -> Io(out, [Infra([AiErr(Io.Thrown), BadData(Str), TooLarge])]) where [input.Cbor.Writable, out.Cbor.Readable]
 	run_with = |ai, model, input, opts| run_io(
 		ai,
 		model,
@@ -33,7 +33,7 @@ Ai :: { name : Str }.{
 		{ gateway: opts.?gateway.map_err(|_| NoGateway), max_bytes: opts.?max_bytes ?? Body.default_max },
 	)
 
-	run_with! : Ai, Str, input, Ai.Options => Try(out, [Infra([AiErr(Io.Thrown), BadData(Str), TooLarge])]) where [input.Cbor.Writable, out.Cbor.Readable(errs)]
+	run_with! : Ai, Str, input, Ai.Options => Try(out, [Infra([AiErr(Io.Thrown), BadData(Str), TooLarge])]) where [input.Cbor.Writable, out.Cbor.Readable]
 	run_with! = |ai, model, input, opts| Io.run!(run_with(ai, model, input, opts))
 
 	Options : { gateway ?: Ai.Gateway, max_bytes ?: U64 }
@@ -65,7 +65,7 @@ Ai :: { name : Str }.{
 }
 
 ## Slots: 0 the binding, 1 the call (waits), 2 `pf.pack`. With options, the options are an argument of `run`.
-run_io : Ai, Str, input, { gateway : Try(Ai.Gateway, [NoGateway]), max_bytes : U64 } -> Io(out, [Infra([AiErr(Io.Thrown), BadData(Str), TooLarge])]) where [input.Cbor.Writable, out.Cbor.Readable(errs)]
+run_io : Ai, Str, input, { gateway : Try(Ai.Gateway, [NoGateway]), max_bytes : U64 } -> Io(out, [Infra([AiErr(Io.Thrown), BadData(Str), TooLarge])]) where [input.Cbor.Writable, out.Cbor.Readable]
 run_io = |ai, model, input, o| {
 	args = match o.gateway {
 		Ok(g) => [Lit(Text(model)), Lit(Packed(Cbor.encode(input))), Lit(Obj([("gateway", gateway_js(g))]))]
