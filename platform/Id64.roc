@@ -65,11 +65,11 @@ Id64 :: { bits : I64 }.{
 
 	## The same id for an API payload: any format writes the U64 text. A field `id : Id64.Web` in a response record.
 	to_web : Id64 -> Id64.Web
-	to_web = |id| Id64.Web.{ bits: id.bits }
+	to_web = |id| Id64Web.{ bits: id.bits }
 
 	## Reads the id of an API payload.
 	from_web : Id64.Web -> Id64
-	from_web = |Id64.Web.{ bits }| Id64.{ bits }
+	from_web = |Id64Web.{ bits }| Id64.{ bits }
 
 	is_eq : _
 
@@ -124,46 +124,50 @@ Id64 :: { bits : I64 }.{
 	}
 
 	## An id for a browser: it writes the U64 text in any format (JSON too), and reads text only.
-	Web :: { bits : I64 }.{
+	Web : Id64Web
+}
 
-		is_eq : _
+# A nested type of `Id64`, at the top level so that its members can have the names of the members of
+# `Id64` (nightly 2026-11-27 warns "duplicate definition" in a nested block, research/dup-def/).
+Id64Web :: { bits : I64 }.{
 
-		to_hash : _
+	is_eq : _
 
-		to_inspect : Id64.Web -> Str
-		to_inspect = |w| "Id64.Web(${w.bits.to_u64_wrap().to_str()})"
+	to_hash : _
 
-		## Reads U64 or I64 text in any format. A number (a JSON number, a CBOR integer) is an error: an id in JSON must be text.
-		parser_for : encoding -> (state -> Try({ value : Id64.Web, rest : state }, err))
-			where [
-				encoding.parse_str : encoding, state -> Try({ value : Str, rest : state }, err),
-				# Called only to get the error of the format for a bad text (an item of text is never an integer).
-				encoding.parse_i64 : encoding, state -> Try({ value : I64, rest : state }, err),
-			]
-		parser_for = |encoding| {
-			Encoding : encoding
+	to_inspect : Id64.Web -> Str
+	to_inspect = |w| "Id64.Web(${w.bits.to_u64_wrap().to_str()})"
 
-			|state| {
-				text = Encoding.parse_str(encoding, state)?
-				match Id64.from_str(text.value) {
-					Ok(id) => Ok({ value: Id64.to_web(id), rest: text.rest })
-					Err(BadId) => match Encoding.parse_i64(encoding, state) {
-						Err(e) => Err(e)
-						Ok(_) => crash "Id64.Web: a text item read as an integer"
-					}
+	## Reads U64 or I64 text in any format. A number (a JSON number, a CBOR integer) is an error: an id in JSON must be text.
+	parser_for : encoding -> (state -> Try({ value : Id64.Web, rest : state }, err))
+		where [
+			encoding.parse_str : encoding, state -> Try({ value : Str, rest : state }, err),
+			# Called only to get the error of the format for a bad text (an item of text is never an integer).
+			encoding.parse_i64 : encoding, state -> Try({ value : I64, rest : state }, err),
+		]
+	parser_for = |encoding| {
+		Encoding : encoding
+
+		|state| {
+			text = Encoding.parse_str(encoding, state)?
+			match Id64.from_str(text.value) {
+				Ok(id) => Ok({ value: Id64.to_web(id), rest: text.rest })
+				Err(BadId) => match Encoding.parse_i64(encoding, state) {
+					Err(e) => Err(e)
+					Ok(_) => crash "Id64.Web: a text item read as an integer"
 				}
 			}
 		}
+	}
 
-		encoder_for : encoding -> (Id64.Web, state -> Try(state, err))
-			where [
-				encoding.encode_str : Str, state -> Try(state, err),
-			]
-		encoder_for = |_| {
-			Encoding : encoding
+	encoder_for : encoding -> (Id64.Web, state -> Try(state, err))
+		where [
+			encoding.encode_str : Str, state -> Try(state, err),
+		]
+	encoder_for = |_| {
+		Encoding : encoding
 
-			|w, state| Encoding.encode_str(w.bits.to_u64_wrap().to_str(), state)
-		}
+		|w, state| Encoding.encode_str(w.bits.to_u64_wrap().to_str(), state)
 	}
 }
 

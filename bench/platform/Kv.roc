@@ -15,7 +15,7 @@ Kv(a) :: { name : Str, write : a -> Try(Js, Str), read : List(U8) -> Try(a, Str)
 	json : Str -> Kv(a) where [a.Json.Encodable(enc), a.Json.Parseable([InvalidJson(Str)])]
 	json = |name| Kv.{
 		name,
-		write: |v| Json.to_str_try(v).map_ok(|text| Text(text)).map_err(|e| Str.inspect(e)),
+		write: |v| Json.to_str_try(v).map_ok(|json_text| Text(json_text)).map_err(|e| Str.inspect(e)),
 		read: |raw| match Str.from_utf8(raw) {
 			Ok(s) => Json.parse(s).map_err(|e| Str.inspect(e))
 			Err(_) => Err("the value is not UTF-8")
@@ -179,53 +179,57 @@ Kv(a) :: { name : Str, write : a -> Try(Js, Str), read : List(U8) -> Try(a, Str)
 
 	## One key as a value: `get!`, `set!` and `delete!` with no key argument (MODULES.md 9).
 	cell : Kv(a), Str -> Kv.Cell(a)
-	cell = |kv, key| Kv.Cell.{ kv, key }
+	cell = |kv, key| KvCell.{ kv, key }
 
-	Cell(a) := { kv : Kv(a), key : Str }.{
-		get : Kv.Cell(a) -> Io(a, [NotFound, Infra([KvErr(Io.Thrown), BadData(Str), TooLarge])])
-		get = |c| c.kv.get(c.key)
+	Cell(a) : KvCell(a)
+}
 
-		get! : Kv.Cell(a) => Try(a, [NotFound, Infra([KvErr(Io.Thrown), BadData(Str), TooLarge])])
-		get! = |c| Io.run!(c.get())
+# A nested type of `Kv`, at the top level so that its members can have the names of the members of
+# `Kv` (nightly 2026-11-27 warns "duplicate definition" in a nested block, research/dup-def/).
+KvCell(a) := { kv : Kv(a), key : Str }.{
+	get : Kv.Cell(a) -> Io(a, [NotFound, Infra([KvErr(Io.Thrown), BadData(Str), TooLarge])])
+	get = |c| c.kv.get(c.key)
 
-		## `get` that gives a missing key as `Ok(Err(NotFound))`, so the error type of the caller has no `NotFound`.
-		find : Kv.Cell(a) -> Io(Try(a, [NotFound]), [Infra([KvErr(Io.Thrown), BadData(Str), TooLarge])])
-		find = |c| c.kv.find(c.key)
+	get! : Kv.Cell(a) => Try(a, [NotFound, Infra([KvErr(Io.Thrown), BadData(Str), TooLarge])])
+	get! = |c| Io.run!(c.get())
 
-		find! : Kv.Cell(a) => Try(Try(a, [NotFound]), [Infra([KvErr(Io.Thrown), BadData(Str), TooLarge])])
-		find! = |c| Io.run!(c.find())
+	## `get` that gives a missing key as `Ok(Err(NotFound))`, so the error type of the caller has no `NotFound`.
+	find : Kv.Cell(a) -> Io(Try(a, [NotFound]), [Infra([KvErr(Io.Thrown), BadData(Str), TooLarge])])
+	find = |c| c.kv.find(c.key)
 
-		## The binding of the cell for the manifest, as `Kv.declare` gives it. Name one cell for each binding: the same
-		## binding name twice in `bindings` is an error at load.
-		declare : Kv.Cell(a) -> { name : Str, kind : Str, props : List((Str, Str)) }
-		declare = |c| c.kv.declare()
+	find! : Kv.Cell(a) => Try(Try(a, [NotFound]), [Infra([KvErr(Io.Thrown), BadData(Str), TooLarge])])
+	find! = |c| Io.run!(c.find())
 
-		## `get`, and `default` for a key that is not there.
-		get_or : Kv.Cell(a), a -> Io(a, [Infra([KvErr(Io.Thrown), BadData(Str), TooLarge])])
-		get_or = |c, default| c.kv.get_or(c.key, default)
+	## The binding of the cell for the manifest, as `Kv.declare` gives it. Name one cell for each binding: the same
+	## binding name twice in `bindings` is an error at load.
+	declare : Kv.Cell(a) -> { name : Str, kind : Str, props : List((Str, Str)) }
+	declare = |c| c.kv.declare()
 
-		get_or! : Kv.Cell(a), a => Try(a, [Infra([KvErr(Io.Thrown), BadData(Str), TooLarge])])
-		get_or! = |c, default| Io.run!(c.get_or(default))
+	## `get`, and `default` for a key that is not there.
+	get_or : Kv.Cell(a), a -> Io(a, [Infra([KvErr(Io.Thrown), BadData(Str), TooLarge])])
+	get_or = |c, default| c.kv.get_or(c.key, default)
 
-		set : Kv.Cell(a), a -> Io({}, [Infra([KvErr(Io.Thrown), BadData(Str)])])
-		set = |c, v| c.kv.put(c.key, v)
+	get_or! : Kv.Cell(a), a => Try(a, [Infra([KvErr(Io.Thrown), BadData(Str), TooLarge])])
+	get_or! = |c, default| Io.run!(c.get_or(default))
 
-		set! : Kv.Cell(a), a => Try({}, [Infra([KvErr(Io.Thrown), BadData(Str)])])
-		set! = |c, v| Io.run!(c.set(v))
+	set : Kv.Cell(a), a -> Io({}, [Infra([KvErr(Io.Thrown), BadData(Str)])])
+	set = |c, v| c.kv.put(c.key, v)
 
-		## `ttl_ms`: a value under 60 s is raised to 60 s (KV throws for less). `expires_ms`: a time of the clock.
-		set_with : Kv.Cell(a), a, { ttl_ms ?: U64, expires_ms ?: U64 } -> Io({}, [Infra([KvErr(Io.Thrown), BadData(Str)])])
-		set_with = |c, v, opts| put_io(c.kv, c.key, v, expiry(opts.?ttl_ms, opts.?expires_ms))
+	set! : Kv.Cell(a), a => Try({}, [Infra([KvErr(Io.Thrown), BadData(Str)])])
+	set! = |c, v| Io.run!(c.set(v))
 
-		set_with! : Kv.Cell(a), a, { ttl_ms ?: U64, expires_ms ?: U64 } => Try({}, [Infra([KvErr(Io.Thrown), BadData(Str)])])
-		set_with! = |c, v, opts| Io.run!(c.set_with(v, opts))
+	## `ttl_ms`: a value under 60 s is raised to 60 s (KV throws for less). `expires_ms`: a time of the clock.
+	set_with : Kv.Cell(a), a, { ttl_ms ?: U64, expires_ms ?: U64 } -> Io({}, [Infra([KvErr(Io.Thrown), BadData(Str)])])
+	set_with = |c, v, opts| put_io(c.kv, c.key, v, expiry(opts.?ttl_ms, opts.?expires_ms))
 
-		delete : Kv.Cell(a) -> Io({}, [Infra([KvErr(Io.Thrown)])])
-		delete = |c| c.kv.delete(c.key)
+	set_with! : Kv.Cell(a), a, { ttl_ms ?: U64, expires_ms ?: U64 } => Try({}, [Infra([KvErr(Io.Thrown), BadData(Str)])])
+	set_with! = |c, v, opts| Io.run!(c.set_with(v, opts))
 
-		delete! : Kv.Cell(a) => Try({}, [Infra([KvErr(Io.Thrown)])])
-		delete! = |c| Io.run!(c.delete())
-	}
+	delete : Kv.Cell(a) -> Io({}, [Infra([KvErr(Io.Thrown)])])
+	delete = |c| c.kv.delete(c.key)
+
+	delete! : Kv.Cell(a) => Try({}, [Infra([KvErr(Io.Thrown)])])
+	delete! = |c| Io.run!(c.delete())
 }
 
 ## `env[name].get(key, { type: "stream", cacheTtl? })`, then the stream to `max` bytes (`pf.readMaybe`: `undefined` for a

@@ -164,26 +164,7 @@ Worker :: {
 	]
 
 	## The payload of a cron run (MODULES.md 3). `time_ms` is `controller.scheduledTime`, the planned time.
-	Scheduled :: { cron : Str, time_ms : U64 }.{
-
-		## Plain data (MC13): a test can make one.
-		new : { cron : Str, time_ms : U64 } -> Worker.Scheduled
-		new = |r| Worker.Scheduled.{ cron: r.cron, time_ms: r.time_ms }
-
-		cron : Worker.Scheduled -> Str
-		cron = |x| x.cron
-
-		time_ms : Worker.Scheduled -> U64
-		time_ms = |x| x.time_ms
-
-		## `controller.noRetry()`, one `call!` with no wait. The shim never calls it by itself (MODULES.md 3).
-		## A throw is dropped: only a `Worker.Scheduled` of a `Scheduled` event has a controller.
-		no_retry! : Worker.Scheduled => {}
-		no_retry! = |_s| {
-			_ = Js.call!([Call(Root("event"), "noRetry", [])])
-			{}
-		}
-	}
+	Scheduled : WorkerScheduled
 
 	## One item of the batch of a Tail Worker (MODULES.md 3): plain data, read as CBOR (MC5, PLAN.md 8f).
 	## `parser_for : _`: a nominal type opts in to the derived parser (MODULES.md 15). The request headers are records of
@@ -284,6 +265,29 @@ Worker :: {
 			own! = w.own!
 			own!(ev)
 		}
+	}
+}
+
+# A nested type of `Worker`, at the top level so that its members can have the names of the members of
+# `Worker` (nightly 2026-11-27 warns "duplicate definition" in a nested block, research/dup-def/).
+WorkerScheduled :: { cron : Str, time_ms : U64 }.{
+
+	## Plain data (MC13): a test can make one.
+	new : { cron : Str, time_ms : U64 } -> Worker.Scheduled
+	new = |r| WorkerScheduled.{ cron: r.cron, time_ms: r.time_ms }
+
+	cron : Worker.Scheduled -> Str
+	cron = |x| x.cron
+
+	time_ms : Worker.Scheduled -> U64
+	time_ms = |x| x.time_ms
+
+	## `controller.noRetry()`, one `call!` with no wait. The shim never calls it by itself (MODULES.md 3).
+	## A throw is dropped: only a `Worker.Scheduled` of a `Scheduled` event has a controller.
+	no_retry! : Worker.Scheduled => {}
+	no_retry! = |_s| {
+		_ = Js.call!([Call(Root("event"), "noRetry", [])])
+		{}
 	}
 }
 

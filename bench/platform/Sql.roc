@@ -49,14 +49,7 @@ Sql := [Null, Int(I64), Real(F64), Text(Str), Blob(List(U8))].{
 	null = Sql.Null.Null
 
 	## The type of `Sql.null`. It has its own encoder, so it encodes as CBOR null, not as a tag.
-	Null := [Null].{
-		encoder_for : encoding -> (Sql.Null, state -> Try(state, err))
-			where [encoding.encode_null : state -> Try(state, err)]
-		encoder_for = |_| {
-			Enc : encoding
-			|_, state| Enc.encode_null(state)
-		}
-	}
+	Null : SqlNull
 
 	## A parameter that can be NULL: `Ok(x)` encodes as `x`, `Err(_)` as NULL, for any error type. A bare `Err(Null)` of
 	## an annotated `Try(a, [Null])` also encodes as CBOR null (NULL). A tag with a payload encodes as a map: `BadParam`.
@@ -71,19 +64,7 @@ Sql := [Null, Int(I64), Real(F64), Text(Str), Blob(List(U8))].{
 	}
 
 	## The type of `Sql.or_null`.
-	OrNull(a) := [Some(a), None].{
-		encoder_for : encoding -> (Sql.OrNull(a), state -> Try(state, err))
-			where [encoding.encode_null : state -> Try(state, err), a.encoder_for : encoding -> (a, state -> Try(state, err))]
-		encoder_for = |enc| {
-			Enc : encoding
-			A : a
-			enc_a = A.encoder_for(enc)
-			|v, state| match v {
-				Some(x) => enc_a(x, state)
-				None => Enc.encode_null(state)
-			}
-		}
-	}
+	OrNull(a) : SqlOrNull(a)
 
 	## A blob as a parameter or a column value: CBOR tag 64 (RFC 8746, a uint8 array) round a byte string. JS reads the tag
 	## as a `Uint8Array` that D1 binds as a blob, also as the only parameter (`db.run!(sql, Sql.blob(b))` is `[Sql.blob(b)]`).
@@ -94,27 +75,7 @@ Sql := [Null, Int(I64), Real(F64), Text(Str), Blob(List(U8))].{
 	## The type of `Sql.blob`. Its own type, not `List(U8)` and not `Cbor.Bytes`, so the compiler refuses a blob where a list of
 	## integers goes. It reads the tag, a plain byte string, and (with `BytesFromArray`, in `Cbor.sql_rows`) the array of integers
 	## 0 to 255 that D1 gives for a BLOB column: a record field `data : Sql.Blob` reads a BLOB of `all!` and `first!`.
-	Blob := [Blob(List(U8))].{
-		is_eq : _
-
-		encoder_for : CborPkg -> (Sql.Blob, CborPkg.Writer -> Try(CborPkg.Writer, err))
-		encoder_for = |_| |Sql.Blob.Blob(list), w| CborPkg.encode_tagged(64, Cbor.bytes(list), w)
-
-		parser_for : CborPkg -> (CborPkg.Reader -> Try({ value : Sql.Blob, rest : CborPkg.Reader }, CborPkg.Error))
-		parser_for = |enc| |state| {
-			start = match CborPkg.peek(enc, state)? {
-				Tag(64) => CborPkg.parse_cbor_tag(enc, state)?.rest
-				_ => state
-			}
-			bytes : { value : CborPkg.Bytes, rest : CborPkg.Reader }
-			bytes = CborPkg.parse_item(enc, start)?
-			Ok({ value: Sql.Blob.Blob(bytes.value.to_list()), rest: bytes.rest })
-		}
-
-		## The bytes as a list.
-		to_list : Sql.Blob -> List(U8)
-		to_list = |Sql.Blob.Blob(list)| list
-	}
+	Blob : SqlBlob
 
 	## The `meta` of a query. `last_row_id` is `Err(Rounded)` when D1 gave it with a size of 2^53 or more: D1 gives each
 	## number as a JS `Number`, so a larger rowid is rounded (MODULES.md 5.1, "Integers in rows").
@@ -126,6 +87,57 @@ Sql := [Null, Int(I64), Real(F64), Text(Str), Blob(List(U8))].{
 	## A constraint failure (MC9): the kind from the extended code in the message text, and the SQLite text
 	## (5.1, table "Constraint kinds"). A flat domain tag `Constraint(Sql.Constraint)`, not in `Infra`.
 	Constraint : { kind : [PrimaryKey, Unique, ForeignKey, Check, NotNull, Trigger, Datatype, Other], message : Str }
+}
+
+# A nested type of `Sql`, at the top level so that its members can have the names of the members of
+# `Sql` (nightly 2026-11-27 warns "duplicate definition" in a nested block, research/dup-def/).
+SqlNull := [Null].{
+	encoder_for : encoding -> (Sql.Null, state -> Try(state, err))
+		where [encoding.encode_null : state -> Try(state, err)]
+	encoder_for = |_| {
+		Enc : encoding
+		|_, state| Enc.encode_null(state)
+	}
+}
+
+# A nested type of `Sql`, at the top level so that its members can have the names of the members of
+# `Sql` (nightly 2026-11-27 warns "duplicate definition" in a nested block, research/dup-def/).
+SqlOrNull(a) := [Some(a), None].{
+	encoder_for : encoding -> (Sql.OrNull(a), state -> Try(state, err))
+		where [encoding.encode_null : state -> Try(state, err), a.encoder_for : encoding -> (a, state -> Try(state, err))]
+	encoder_for = |enc| {
+		Enc : encoding
+		A : a
+		enc_a = A.encoder_for(enc)
+		|v, state| match v {
+			Some(x) => enc_a(x, state)
+			None => Enc.encode_null(state)
+		}
+	}
+}
+
+# A nested type of `Sql`, at the top level so that its members can have the names of the members of
+# `Sql` (nightly 2026-11-27 warns "duplicate definition" in a nested block, research/dup-def/).
+SqlBlob := [Blob(List(U8))].{
+	is_eq : _
+
+	encoder_for : CborPkg -> (Sql.Blob, CborPkg.Writer -> Try(CborPkg.Writer, err))
+	encoder_for = |_| |Sql.Blob.Blob(list), w| CborPkg.encode_tagged(64, Cbor.bytes(list), w)
+
+	parser_for : CborPkg -> (CborPkg.Reader -> Try({ value : Sql.Blob, rest : CborPkg.Reader }, CborPkg.Error))
+	parser_for = |enc| |state| {
+		start = match CborPkg.peek(enc, state)? {
+			Tag(64) => CborPkg.parse_cbor_tag(enc, state)?.rest
+			_ => state
+		}
+		bytes : { value : CborPkg.Bytes, rest : CborPkg.Reader }
+		bytes = CborPkg.parse_item(enc, start)?
+		Ok({ value: Sql.Blob.Blob(bytes.value.to_list()), rest: bytes.rest })
+	}
+
+	## The bytes as a list.
+	to_list : Sql.Blob -> List(U8)
+	to_list = |Sql.Blob.Blob(list)| list
 }
 
 # Sql.blob (tag 64 round a byte string, RFC 8746). A bare List(U8) is a byte string with no tag, so JS can tell the two apart.

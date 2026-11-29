@@ -67,8 +67,7 @@ step "program-test.mjs (8a: the program interpreter, the result block, pf)" node
 step "bridge-test.mjs (8a: the bridge with app_bridge.wasm: refs, Par, Race, OP7, pf, pins, Packed, status 4, 10c)" node bench/bridge-test.mjs bench/out/app_bridge.wasm
 step "bridge-workerd.mjs (8a in workerd)" node bench/bridge-workerd.mjs
 # Events (PLAN.md 8b, first half)
-# Exit 2 (warnings only) is a pass: the 43 warnings "duplicate definition" of nightly 2026-11-27.
-step "roc test platform/main.roc (8b: the pure expects of the platform modules)" env ROC_CACHE_DIR="$PWD/.cache/roc" XDG_CACHE_HOME="$PWD/.cache" bash -c '"$0" test platform/main.roc || [ $? -eq 2 ]' "${ROC:-$(bench/get-roc.sh)}"
+step "roc test platform/main.roc (8b: the pure expects of the platform modules)" env ROC_CACHE_DIR="$PWD/.cache/roc" XDG_CACHE_HOME="$PWD/.cache" "${ROC:-$(bench/get-roc.sh)}" test platform/main.roc
 step "entry-test.mjs (8b: makeHandler class, Worker, Request, Response, Body, cron rules, Other, crash text; Node)" node bench/entry-test.mjs bench/out/app_events.wasm
 step "bindings-test.mjs (8h wave B: bindings and crons of Worker.new, checks at load; Node)" node bench/bindings-test.mjs bench/out
 step "envread-test.mjs (N7: the dev-mode warning of an undeclared binding; Node)" node bench/envread-test.mjs bench/out
@@ -98,8 +97,7 @@ STEP_TIMEOUT=3600 step "stack-modes.sh (the stack of speed, size and dev builds:
 th=.cache/test-helper
 mkdir -p "$th"
 roc_bin=${ROC:-$(bench/get-roc.sh)}
-# Exit 2 (warnings only) is a pass: the platform has 43 warnings "duplicate definition" with nightly 2026-11-27.
-STEP_TIMEOUT=1800 step "build examples/hello and test-helper/app (production host)" env ROC_CACHE_DIR="$PWD/.cache/roc" XDG_CACHE_HOME="$PWD/.cache" bash -c 'b() { "$0" build --target=wasm32 --no-cache --output="$1" main.roc || [ $? -eq 2 ]; }; cd examples/hello && b "$1" && cd ../../test-helper/app && b "$2"' "$roc_bin" "$PWD/$th/hello.wasm" "$PWD/$th/helper.wasm"
+STEP_TIMEOUT=1800 step "build examples/hello and test-helper/app (production host)" env ROC_CACHE_DIR="$PWD/.cache/roc" XDG_CACHE_HOME="$PWD/.cache" bash -c 'cd examples/hello && "$0" build --target=wasm32 --no-cache --output="$1" main.roc && cd ../../test-helper/app && "$0" build --target=wasm32 --no-cache --output="$2" main.roc' "$roc_bin" "$PWD/$th/hello.wasm" "$PWD/$th/helper.wasm"
 step "test-helper/wrapenv-test.mjs (S2: wrapEnv for each event kind; Node)" node test-helper/wrapenv-test.mjs "$th/helper.wasm"
 step "test-helper/count-test.mjs (S3: the count rules TH6, TH16; Node)" node test-helper/count-test.mjs
 step "test-helper/helper-test.mjs (S4 to S6: startApp, reset, H1 to H11, in Miniflare)" node test-helper/helper-test.mjs "$th/hello.wasm" "$th/helper.wasm"

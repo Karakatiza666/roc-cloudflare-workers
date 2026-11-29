@@ -19,7 +19,9 @@ Rpc(iface, arg, ret, err) :: { name : Str, iface_name : Str }.{
 	iface_name = |m| m.iface_name
 
 	## The callee. `self` is `Object.Self` in a Durable Object (a Worker uses `on_worker`). A class takes a list of
-	## `Rpc.Serves` of one `iface`. The result of the handler is the reply (`Reply`), also an `Err`. A tag that is not in `err` does not compile. An argument that
+	## `Rpc.Serves` of one `iface`. The result of the handler is the reply (`Reply`), also an `Err`. A tag that is not in `err` does not compile
+	## when the handler has an annotation (with nightly 2026-11-27 an unannotated handler is not checked,
+	## research/nightly-1127/rpc-handler-err.md). An argument that
 	## does not parse is a throw with the text `bad argument: <error>` (the caller gets `RpcErr`). The argument comes from JS
 	## (a JS caller, or the structured clone of a Roc caller), so it reads with `Cbor.js_values`: `undefined` and `null` of
 	## a field are no key (`UndefinedAsNull`, `NullAsAbsent`).
@@ -147,24 +149,12 @@ Rpc(iface, arg, ret, err) :: { name : Str, iface_name : Str }.{
 	## Worker (the link of a service binding or of a `namespace_remote` is in the Wrangler config), so `roc-cloudflare-workers
 	## sync` compares the names of the Workers of one repo. A call with no `Iface`, or with the `Iface` of another interface,
 	## does not compile.
-	Iface(iface) := { name : Str }.{
-
-		## A method of the interface (WR1): the method name and, by the annotation of the constant, the types of both sides.
-		## `err` is the tag union that the callee can give (`Rpc.NoErr` for none): the caller gets it as `Remote(err)`.
-		## A method that two interfaces serve is a function of the interface: `ping : Rpc.Iface(iface) -> Rpc(iface, {}, Str, Rpc.NoErr)`,
-		## `ping = |i| i.method("ping")`.
-		method : Rpc.Iface(iface), Str -> Rpc(iface, arg, ret, err)
-		method = |i, method_name| Rpc.{ name: method_name, iface_name: i.name }
-
-		## The name that `Rpc.iface` got.
-		name : Rpc.Iface(iface) -> Str
-		name = |i| i.name
-	}
+	Iface(iface) : RpcIface(iface)
 
 	## The value of an interface: `ledger = Rpc.iface("Ledger")`. The name is the name of the type, as text. Two values with
 	## the same name and different types are two interfaces for the compiler and one for `sync`.
 	iface : Str -> Rpc.Iface(iface)
-	iface = |iface_text| Rpc.Iface.{ name: iface_text }
+	iface = |iface_text| RpcIface.{ name: iface_text }
 
 	## The distinct interface names of some handlers, in order: none for no handler. A class, a Worker and an entry point
 	## have one name at most: two names are an error at load (`checkManifest` in `js/manifest.js`).
@@ -191,6 +181,22 @@ Rpc(iface, arg, ret, err) :: { name : Str, iface_name : Str }.{
 
 	## An entry point with its types erased. `handlers`: the handlers that its JS class has (`fetch`), for the manifest.
 	Entrypoint : { name : Str, handlers : List(Str), rpc : List(Rpc.Handler({})), iface_names : List(Str), fetch! : Request => [Respond(Response), Failed(Str), Unhandled] }
+}
+
+# A nested type of `Rpc`, at the top level so that its members can have the names of the members of
+# `Rpc` (nightly 2026-11-27 warns "duplicate definition" in a nested block, research/dup-def/).
+RpcIface(iface) := { name : Str }.{
+
+	## A method of the interface (WR1): the method name and, by the annotation of the constant, the types of both sides.
+	## `err` is the tag union that the callee can give (`Rpc.NoErr` for none): the caller gets it as `Remote(err)`.
+	## A method that two interfaces serve is a function of the interface: `ping : Rpc.Iface(iface) -> Rpc(iface, {}, Str, Rpc.NoErr)`,
+	## `ping = |i| i.method("ping")`.
+	method : Rpc.Iface(iface), Str -> Rpc(iface, arg, ret, err)
+	method = |i, method_name| Rpc.{ name: method_name, iface_name: i.name }
+
+	## The name that `Rpc.iface` got.
+	name : Rpc.Iface(iface) -> Str
+	name = |i| i.name
 }
 
 ## The reply of a method on the wire: `{"Ok": value}` or `{"Err": tag}` (the derived CBOR of a tag). A JS callee gives

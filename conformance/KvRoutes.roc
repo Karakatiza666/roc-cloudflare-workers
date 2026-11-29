@@ -75,7 +75,7 @@ KvRoutes :: [].{
 				match prefs.get(k).recover(
 					|e| match e {
 						NotFound => Ok({ theme: "recovered", n: 0, big: 0 })
-						BadData(_) => Err(Other)
+						# `BadData` is in `Infra(..)` (MODULES.md 1, "Nested and flat errors"): this arm takes it.
 						_ => Err(Other)
 					},
 				).run!() {
@@ -83,11 +83,11 @@ KvRoutes :: [].{
 					Err(Other) => "Err Other"
 				},
 			)
-			# `Io.timeout` keeps the error of the operation: `NotFound` is not `TimedOut`.
+			# `Io.timeout` keeps the error of the operation: `NotFound` is not `TimedOut` (which is `Infra(TimedOut)`, in the
+			# last arm: an arm for it fails a check of the safe build of nightly 2026-11-27, research/nightly-1127/).
 			["timeout_get"] => ok(
 				match plain.get(k).timeout(5_000).run!() {
 					Ok(s) => "Ok ${Str.inspect(s)}"
-					Err(TimedOut) => "TimedOut"
 					Err(NotFound) => "NotFound"
 					Err(_) => "other"
 				},
