@@ -61,7 +61,7 @@ function build(proot) {
   const mainRoc = join(appDir, 'main.roc');
   writeFileSync(mainRoc, readFileSync(mainRoc, 'utf8').replace(/pf: platform "[^"]*"/, 'pf: platform "../../../platform/main.roc"'));
   const wasm = join(cache, 'app.wasm');
-  console.error('build: roc build of the pinned app (3 to 5 minutes)');
+  console.error('build: roc build of the pinned app (3 to 5 minutes with nightly 11-06, about 3 times as long with 11-27)');
   r = sh(roc, ['build', '--target=wasm32', '--opt=speed', '--no-cache', `--output=${wasm}`, mainRoc], { env, cwd: proot, stdio: ['ignore', 'inherit', 'inherit'] });
   if (r.status !== 0 && r.status !== 2) throw new Error(`roc build failed (exit ${r.status})`); // exit 2: warnings only
   return wasm;

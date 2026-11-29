@@ -38,7 +38,8 @@ jobs:
   pr:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # Two builds of the pinned app: with nightly 2026-11-27 a build takes about 3 times as long as with 11-06.
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -87,7 +88,8 @@ jobs:
   main:
     if: github.event_name == 'push'
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # One build of the pinned app (about 3 times as long with nightly 2026-11-27) and 3 rounds.
+    timeout-minutes: 90
     permissions:
       contents: write
     steps:
