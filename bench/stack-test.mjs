@@ -33,12 +33,17 @@ const fail = (...m) => {
   console.log('FAIL', ...m);
 };
 
-// The probe: binary search on a runner of its own. A depth fits when its body is "bad=0", and it overflows when it
-// is a clean trap. Anything else is a failure.
-const probe = makeRunner(module, io);
+// The probe: binary search, a new runner for each depth. A depth fits when its body is "bad=0" and the canary is
+// whole, and it overflows when it is a clean trap. Anything else is a failure. With nightly 2026-11-27 the deepest
+// depth with "bad=0" wrote 59 words of the canary (the last frames do not allocate, so no check traps), and the
+// heap check of each round then replaced the instance (research/nightly-1127/constdiff3.mjs).
+const probe = { stats: { alarms: 0, retired: 0 } };
 const fits = async (d) => {
-  const x = await probe.run(`7 ${d} 3`);
-  if (x.body === 'bad=0') return true;
+  const p = makeRunner(module, io, { heapCheckWhenIdle: false });
+  const x = await p.run(`7 ${d} 3`);
+  probe.stats.alarms += p.stats.alarms;
+  probe.stats.retired += p.stats.retired;
+  if (x.body === 'bad=0') return p.x.stack_canary_ok() === 1;
   if (x.trap !== undefined && x.alarm === undefined) return false;
   fail(`probe depth ${d}:`, x.body ?? x.trap);
   return false;

@@ -67,7 +67,8 @@ step "program-test.mjs (8a: the program interpreter, the result block, pf)" node
 step "bridge-test.mjs (8a: the bridge with app_bridge.wasm: refs, Par, Race, OP7, pf, pins, Packed, status 4, 10c)" node bench/bridge-test.mjs bench/out/app_bridge.wasm
 step "bridge-workerd.mjs (8a in workerd)" node bench/bridge-workerd.mjs
 # Events (PLAN.md 8b, first half)
-step "roc test platform/main.roc (8b: the pure expects of the platform modules)" env ROC_CACHE_DIR="$PWD/.cache/roc" XDG_CACHE_HOME="$PWD/.cache" "${ROC:-$(bench/get-roc.sh)}" test platform/main.roc
+# Exit 2 (warnings only) is a pass: the 43 warnings "duplicate definition" of nightly 2026-11-27.
+step "roc test platform/main.roc (8b: the pure expects of the platform modules)" env ROC_CACHE_DIR="$PWD/.cache/roc" XDG_CACHE_HOME="$PWD/.cache" bash -c '"$0" test platform/main.roc || [ $? -eq 2 ]' "${ROC:-$(bench/get-roc.sh)}"
 step "entry-test.mjs (8b: makeHandler class, Worker, Request, Response, Body, cron rules, Other, crash text; Node)" node bench/entry-test.mjs bench/out/app_events.wasm
 step "bindings-test.mjs (8h wave B: bindings and crons of Worker.new, checks at load; Node)" node bench/bindings-test.mjs bench/out
 step "envread-test.mjs (N7: the dev-mode warning of an undeclared binding; Node)" node bench/envread-test.mjs bench/out

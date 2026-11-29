@@ -372,8 +372,9 @@ for (const [name, wasmName, src] of [['6n the conformance app (all kinds, classe
     return dir;
   };
 
-  const real = run(nightlyProject(full, null), 'sync');
-  check('8m the cfw.json of this tree and a wasm of the pinned nightly: ok, exit 0', real.code === 0 && /^ {2}ok +the wasm has the stack exports/.test(item(real.out)), `exit ${real.code}\n${real.all}`);
+  // The min_nightly of this tree (2026-11-27) is after 10-28, so the stack exports do not prove it: the roc: pin decides (8s).
+  const real = run(nightlyProject(full, cfw.min_nightly), 'sync');
+  check('8m the cfw.json of this tree, a wasm of the pinned nightly and its roc: pin: ok, exit 0', real.code === 0 && /^ {2}ok /.test(item(real.out)), `exit ${real.code}\n${real.all}`);
 
   const cli28 = shimWith(`{ "api": 1, "min_nightly": "nightly-${STACK_EXPORTS_FROM}-357494c" }\n`);
   const p28 = nightlyProject(stripped, 'nightly-2026-10-31-f7bef6b');
