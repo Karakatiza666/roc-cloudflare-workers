@@ -14,6 +14,8 @@ From the logs of the job (`gh api repos/Karakatiza666/roc-cloudflare-workers/act
 | 11-27 (after the fixes above) | panic in boxy lowering: `a generated codec called parse_tag_union, which its checked contract does not record` | A derived parse of a generic nominal union (`Rpc.Reply(ret, err)`) at type variables. `p1_reply.roc` shows it; `p2` to `p5` do not crash. | `Rpc.reply_of` reads `[Ok(ret), Err(err)]` (the same bytes) |
 | 11-27 | `roc glue`: 11 errors in `host/ZigGlue.roc` | The glue platform changed. | `host/ZigGlue.roc` from roc `f79ae91` |
 | 11-26, 11-27 | `roc build --opt=speed` of any app does not finish (more than 10 minutes, 1 GB, 1 CPU) | See 3 | `Worker.TraceItem` has a parser by hand |
+| 11-27 | 43 warnings "duplicate definition", so each build exits 2 | A member of a nested type with the name of a member of the type around it (`D1.Session.all`, `D1.all`). The names are in different namespaces: a false warning. Repro: `research/dup-def/a/Url.roc`. | The nested types are at the top level of the file, with an alias in the block (`research/dup-def/lift.py`, probes `c`, `d`). The public names do not change. |
+| 11-27 | conformance/must-not-compile.sh: `rpc_tag_bad.roc`, `rpc_infra_flat_bad.roc` compile | The annotation of a top-level constant does not constrain a call (`rpc-handler-err.md`) | `KNOWN_GAPS` in the script; annotate the handlers (README) |
 
 ## 2. The probes of the boxy panic
 
@@ -40,5 +42,7 @@ The fix: the parser of `Worker.TraceItem` reads `cf` as a `Cbor.Value` and makes
 | Item | Repro |
 | --- | --- |
 | Boxy lowering panic on a generic nominal union parser | `p1_reply.roc` |
+| A false "duplicate definition" for a member of a nested type | `research/dup-def/a/Url.roc` (`roc check`: 1 warning) |
+| The annotation of a top-level constant does not constrain a call | `rpc-err/D.roc`; issue text in `rpc-handler-err.md` |
 | The lambda-set solver does not finish on a record of many `Try` fields | `probe-cf.sh` |
 | `--opt=dev` of an app: `Preparing the host for a wasm dev build failed: InvalidSection` | `roc build --opt=dev --target=wasm32 examples/hello/main.roc` |

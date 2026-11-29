@@ -38,7 +38,10 @@ of the package is wanted. If the app adds another version of roc-cbor, its types
 
 0.0.11 needs Roc nightly @NIGHTLY@ (older nightlies do not compile it) and moves to roc-cbor 0.6.0:
 `where [a.Cbor.Readable]` has no type argument, the reads give `Cbor.Error`, and a `Json.Parseable` row is closed.
-Read `README.md` "Changes in 0.0.11". The bytes of stored data do not change.
+Read `README.md` "Changes in 0.0.11". The bytes of stored data do not change. The names in app code do not change.
+
+Gap of this nightly: `method.on(handler!)` does not check the error type of an Rpc handler with no annotation.
+Annotate each Rpc handler (`close_out! : Object.Self, {} => Try(U64, [StillOpen])`) to keep the check.
 
 ## Known gaps
 
