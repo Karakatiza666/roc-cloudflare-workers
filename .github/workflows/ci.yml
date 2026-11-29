@@ -38,14 +38,24 @@ jobs:
           version: 0.17.0
       - name: Build the platform host
         run: zig build
+      # The steps of `tln run examples` and `tln run helper` (talon.toml), with the `roc` launcher of Talon. Each build
+      # exits with 2 (warnings only): the platform has 43 warnings "duplicate definition" with nightly 2026-11-27
+      # (README "Changes in 0.0.11"), and Talon 0.0.1 has no `ok-exit` (a script stops at a step that exits with 2).
       - name: Build the examples and sync
-        run: tln run examples
+        run: |
+          b() { roc build --target=wasm32 --no-cache --output="$1" "$2" || [ $? -eq 2 ]; }
+          b examples/hello/app.wasm examples/hello/main.roc
+          (cd examples/hello && node ../../js/cli.mjs sync)
+          b examples/auction/web.wasm examples/auction/web.roc
+          b examples/auction/ledger.wasm examples/auction/ledger.roc
+          (cd examples/auction && node ../../js/cli.mjs sync --wasm web.wasm --entry worker.js --config wrangler-web.toml)
+          (cd examples/auction && node ../../js/cli.mjs sync --wasm ledger.wasm --entry worker-ledger.js --config wrangler-ledger.toml)
       - name: The committed worker.js files are what sync writes
         run: git diff --exit-code examples/
       - name: Install wrangler (the Miniflare of the test helper)
         run: npm install -g wrangler@4.151.0
       - name: Build the app of the test helper tests
-        run: tln run helper
+        run: roc build --target=wasm32 --no-cache --output=test-helper/app/app.wasm test-helper/app/main.roc || [ $? -eq 2 ]
       - name: Test helper (wrapEnv, the count rules, startApp, the run dirs)
         run: |
           node test-helper/wrapenv-test.mjs test-helper/app/app.wasm

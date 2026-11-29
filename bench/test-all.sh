@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build everything and run every test of the platform, each with `timeout 600` (the build steps: 1800). One line for each test:
+# Build everything and run every test of the platform, each with `timeout 600` (the build steps: 1800 or 3600). One line for each test:
 # the exit code and the name. Exit 1 when one fails.
 # Env: ZIG (Zig 0.17, required), WORKERD (the workerd binary, required), ROC (default: bench/get-roc.sh).
 # `bench/build.sh` copies the glue of its compiler into host/: the step after the build checks that
@@ -23,7 +23,9 @@ step() { # name, command...
 mkdir -p .cache
 glue0=$(cat host/roc_platform_abi.zig | md5sum)
 # The builds get 1800 s: with nightly 11-06 on a CI runner, bench/build.sh went over 600 s (release 0.0.8, exit 124).
-STEP_TIMEOUT=1800 step "build (bench/build.sh, layout check of the outputs)" bench/build.sh
+# With nightly 11-27 each app takes 30 s to 90 s and the conformance app 6 min (1,111 s for bench/build.sh on a
+# machine with 24 cores), so the build gets 3600 s.
+STEP_TIMEOUT=3600 step "build (bench/build.sh, layout check of the outputs)" bench/build.sh
 step "scripts/check-packages-test.sh (B1: each package of the platform header is an https:// URL)" scripts/check-packages-test.sh
 step "glue is the glue of the pinned nightly (as at the start)" test "$(cat host/roc_platform_abi.zig | md5sum)" = "$glue0"
 
@@ -89,13 +91,14 @@ step "conformance/run.mjs (8c, 8d: a route for each function and Io twin in Mini
 step "conformance/must-not-compile.sh (8c: a Secret in Log fields and in a CBOR encode does not compile)" conformance/must-not-compile.sh
 step "conformance/tmpdir-test.sh (8f: run.mjs leaves no temp dir: a normal run, FAIL start, SIGTERM)" conformance/tmpdir-test.sh bench/out/conformance.wasm
 step "memo-roundtrip/dev-check.sh (the memo checks in a --opt=dev build, roc-cbor 0.2.3, roc#12782)" research/memo-roundtrip/dev-check.sh
-STEP_TIMEOUT=1800 step "stack-modes.sh (the stack of speed, size and dev builds: 1 MiB, 1 MiB, 2 MiB; a value nested 50 levels deep in dev)" bench/stack-modes.sh bench/out/conformance.wasm
+STEP_TIMEOUT=3600 step "stack-modes.sh (the stack of speed, size and dev builds: 1 MiB, 1 MiB, 2 MiB; a value nested 50 levels deep in dev)" bench/stack-modes.sh bench/out/conformance.wasm
 # The test helper (research/design-notes/test-helper.md 7, 10): examples/hello and test-helper/app on the production host
 # (platform/targets/wasm32/host.wasm, made by bench/build.sh), in Miniflare.
 th=.cache/test-helper
 mkdir -p "$th"
 roc_bin=${ROC:-$(bench/get-roc.sh)}
-STEP_TIMEOUT=1800 step "build examples/hello and test-helper/app (production host)" env ROC_CACHE_DIR="$PWD/.cache/roc" XDG_CACHE_HOME="$PWD/.cache" bash -c 'cd examples/hello && "$0" build --target=wasm32 --no-cache --output="$1" main.roc && cd ../../test-helper/app && "$0" build --target=wasm32 --no-cache --output="$2" main.roc' "$roc_bin" "$PWD/$th/hello.wasm" "$PWD/$th/helper.wasm"
+# Exit 2 (warnings only) is a pass: the platform has 43 warnings "duplicate definition" with nightly 2026-11-27.
+STEP_TIMEOUT=1800 step "build examples/hello and test-helper/app (production host)" env ROC_CACHE_DIR="$PWD/.cache/roc" XDG_CACHE_HOME="$PWD/.cache" bash -c 'b() { "$0" build --target=wasm32 --no-cache --output="$1" main.roc || [ $? -eq 2 ]; }; cd examples/hello && b "$1" && cd ../../test-helper/app && b "$2"' "$roc_bin" "$PWD/$th/hello.wasm" "$PWD/$th/helper.wasm"
 step "test-helper/wrapenv-test.mjs (S2: wrapEnv for each event kind; Node)" node test-helper/wrapenv-test.mjs "$th/helper.wasm"
 step "test-helper/count-test.mjs (S3: the count rules TH6, TH16; Node)" node test-helper/count-test.mjs
 step "test-helper/helper-test.mjs (S4 to S6: startApp, reset, H1 to H11, in Miniflare)" node test-helper/helper-test.mjs "$th/hello.wasm" "$th/helper.wasm"

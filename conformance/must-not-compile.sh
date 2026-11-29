@@ -6,6 +6,8 @@
 # `s.reveal()`) must pass, so the error is the secret and not another fault. The CBOR files import `pf.Cbor` (the platform module that
 # wraps `roc-cbor`, MC5) and have no `cbor` entry. Env: ROC (default: bench/get-roc.sh). Exit 1 on a failure.
 set -uo pipefail
+# A control compiles: exit 0, or 2 (warnings only). With nightly 2026-11-27 the platform has 43 warnings "duplicate definition".
+ok_code() { [ "$1" -eq 0 ] || [ "$1" -eq 2 ]; }
 cd "$(dirname "$0")/.."
 ROC=${ROC:-$(bench/get-roc.sh)}
 export ROC_CACHE_DIR=$PWD/.cache/roc XDG_CACHE_HOME=$PWD/.cache
@@ -16,7 +18,7 @@ for kind in log cbor; do
   if [ $? -eq 1 ] && grep -q 'Secret' <<< "$out"; then echo "PASS secret_${kind}_bad.roc does not compile (an error names Secret)"
   else echo "FAIL secret_${kind}_bad.roc: it compiles, or the error does not name Secret"; echo "$out" | head -20; rc=1; fi
   out=$("$ROC" check "$dir/secret_${kind}_ok.roc" 2>&1)
-  if [ $? -eq 0 ]; then echo "PASS secret_${kind}_ok.roc compiles"
+  if ok_code $?; then echo "PASS secret_${kind}_ok.roc compiles"
   else echo "FAIL secret_${kind}_ok.roc: the control does not compile"; echo "$out" | head -20; rc=1; fi
 done
 
@@ -62,13 +64,13 @@ for c in "${cases[@]}"; do
   printf '%s\n%b\n' "$header" "$line" > "$tmp"
   out=$("$ROC" check "$tmp" 2>&1); code=$?
   if [ "$want" = "-" ]; then
-    if [ $code -eq 0 ]; then echo "PASS Id64 $name"; else echo "FAIL Id64 $name: the control does not compile"; echo "$out" | head -12; rc=1; fi
+    if ok_code $code; then echo "PASS Id64 $name"; else echo "FAIL Id64 $name: the control does not compile"; echo "$out" | head -12; rc=1; fi
   elif [ $code -eq 1 ] && grep -qi "$want" <<< "$out"; then echo "PASS Id64 $name does not compile ($want)"
   else echo "FAIL Id64 $name: it compiles, or the error has no '$want'"; echo "$out" | head -12; rc=1; fi
 done
 # A control only: a record with an `F64` field is JSON-encodable (the open error of `Json.Encodable(enc)`).
 out=$("$ROC" check "$dir/f64_json_ok.roc" 2>&1)
-if [ $? -eq 0 ]; then echo "PASS f64_json_ok.roc compiles"
+if ok_code $?; then echo "PASS f64_json_ok.roc compiles"
 else echo "FAIL f64_json_ok.roc: a record with an F64 field does not compile as JSON"; echo "$out" | head -20; rc=1; fi
 # PLAN.md 8h item 3: SQL parameters. A bare `[]` fails with "type not determined" for `encoder_for`. The `_ok` file is the
 # same call with an allowed type (`Sql.none`). A U128 parameter compiles since roc-cbor 0.5.0 (`sql_u128_ok.roc`, below).
@@ -78,11 +80,11 @@ for pair in 'empty:encoder_for'; do
   if [ $? -eq 1 ] && grep -q "$word" <<< "$out"; then echo "PASS sql_${kind}_bad.roc does not compile (an error names $word)"
   else echo "FAIL sql_${kind}_bad.roc: it compiles, or the error does not name $word"; echo "$out" | head -20; rc=1; fi
   out=$("$ROC" check "$dir/sql_${kind}_ok.roc" 2>&1)
-  if [ $? -eq 0 ]; then echo "PASS sql_${kind}_ok.roc compiles"
+  if ok_code $?; then echo "PASS sql_${kind}_ok.roc compiles"
   else echo "FAIL sql_${kind}_ok.roc: the control does not compile"; echo "$out" | head -20; rc=1; fi
 done
 out=$("$ROC" check "$dir/sql_u128_ok.roc" 2>&1)
-if [ $? -eq 0 ]; then echo "PASS sql_u128_ok.roc compiles (roc-cbor 0.5.0 encodes a U128)"
+if ok_code $?; then echo "PASS sql_u128_ok.roc compiles (roc-cbor 0.5.0 encodes a U128)"
 else echo "FAIL sql_u128_ok.roc: a U128 SQL parameter does not compile"; echo "$out" | head -20; rc=1; fi
 # 8h: a `set!` of a typed socket attachment with a value of another type (attachment_bad.roc).
 # 8h: `<name>_bad.roc` must fail with an error that has the text `want`; `control` must compile.
@@ -93,7 +95,7 @@ pair() {
   if [ $? -eq 1 ] && tr -s ' \n' '  ' <<< "$out" | grep -qF -- "$want"; then echo "PASS $bad does not compile (an error has \"$want\")"
   else echo "FAIL $bad: it compiles, or the error does not have \"$want\""; echo "$out" | head -20; rc=1; fi
   out=$("$ROC" check "$dir/$control" 2>&1)
-  if [ $? -eq 0 ]; then echo "PASS $control compiles"
+  if ok_code $?; then echo "PASS $control compiles"
   else echo "FAIL $control: the control does not compile"; echo "$out" | head -20; rc=1; fi
 }
 pair rpc_tag_bad.roc 'Err([Busy])' rpc_tag_ok.roc
@@ -103,10 +105,10 @@ pair attachment_bad.roc 'slot.set!(socket, { name: 5 })' attachment_ok.roc
 # `get!` of the bad file does not); `Object.namespace` takes the class value, not its name; `broadcast!` gives `{}`, not a count.
 pair find_object_bad.roc 'This expression produces the tag NotFound but the annotated tag union does not list it' find_object_ok.roc
 pair find_kv_bad.roc 'This expression produces the tag NotFound but the annotated tag union does not list it' find_kv_ok.roc
-pair namespace_str_bad.roc 'Object.Class(iface)' namespace_str_ok.roc
+pair namespace_str_bad.roc 'string literal is being used where a non-string type is needed' namespace_str_ok.roc
 pair broadcast_count_bad.roc 'But the annotation says it should be: U64' broadcast_count_ok.roc
 # roc-cbor 0.2.0: a wrapper around `D1.all!` with the old long `Parseable([InvalidCbor(U64), ..errs])` form is a type mismatch (D1 reads with `Readable`, which adds `MissingRequiredField(Str)`).
-pair cbor_parseable_long_bad.roc 'MissingRequiredField(Str)' cbor_readable_ok.roc
+pair cbor_parseable_long_bad.roc 'Cbor.Error' cbor_readable_ok.roc
 # 8h wave B (MODULES.md 4, 5.4): `cache.put!` gives the response to send, so a statement that drops it does not compile, and
 # `Ctx.wait_until!` takes `Io({}, e)`, not the `Io(Response, e)` of `cache.put`. `Response.after` gives a `Response`, so a cron
 # handler (its result is `Try({}, e)`) cannot give it. One body (or one handler) after a header; the controls must compile.
@@ -138,7 +140,7 @@ cases=(
   'control: after in a fetch! handler|fetch|\t_ = cache\n\t_ = res.after(|| Ok({}))|-'
   'control: a cron handler that gives {}|cron|scheduled! = |_s| Ok({})|-'
   'put! as a statement|fetch|\tcache.put!("https://x/a", res)?|must evaluate to {}'
-  'wait_until! of cache.put|fetch|\tCtx.wait_until!(cache.put("https://x/b", res))|Io({}, e)'
+  'wait_until! of cache.put|fetch|\tCtx.wait_until!(cache.put("https://x/b", res))|Io(Response, [Infra([CacheErr(Io.Thrown)])])'
   'after in a cron handler|cron|scheduled! = |_s| Ok(Response.from_text(200, "x").after(|| Ok({})))|Ok(Response)'
 )
 for c in "${cases[@]}"; do
@@ -148,7 +150,7 @@ for c in "${cases[@]}"; do
   else printf '%s\n%b\n%s\n' "$cron_header" "$line" "$cron_footer" > "$tmp"; fi
   out=$("$ROC" check "$tmp" 2>&1); code=$?
   if [ "$want" = "-" ]; then
-    if [ $code -eq 0 ]; then echo "PASS after/put $name"; else echo "FAIL after/put $name: the control does not compile"; echo "$out" | head -12; rc=1; fi
+    if ok_code $code; then echo "PASS after/put $name"; else echo "FAIL after/put $name: the control does not compile"; echo "$out" | head -12; rc=1; fi
   elif [ $code -eq 1 ] && grep -qF -- "$want" <<< "$out"; then echo "PASS after/put $name does not compile ($want)"
   else echo "FAIL after/put $name: it compiles, or the error has no '$want'"; echo "$out" | head -12; rc=1; fi
 done
@@ -196,12 +198,12 @@ for c in "${cases[@]}"; do
   esac
   out=$("$ROC" check "$tmp" 2>&1); code=$?
   if [ "$want" = "-" ]; then
-    if [ $code -eq 0 ]; then echo "PASS wave C $name"; else echo "FAIL wave C $name: the control does not compile"; echo "$out" | head -12; rc=1; fi
+    if ok_code $code; then echo "PASS wave C $name"; else echo "FAIL wave C $name: the control does not compile"; echo "$out" | head -12; rc=1; fi
   elif [ $code -eq 1 ] && grep -qiF -- "$want" <<< "$out"; then echo "PASS wave C $name does not compile ($want)"
   else echo "FAIL wave C $name: it compiles, or the error has no '$want'"; echo "$out" | head -12; rc=1; fi
 done
 out=$("$ROC" check "$dir/handler_methods_ok.roc" 2>&1)
-if [ $? -eq 0 ]; then echo "PASS handler_methods_ok.roc compiles (an unannotated fetch! with methods)"
+if ok_code $?; then echo "PASS handler_methods_ok.roc compiles (an unannotated fetch! with methods)"
 else echo "FAIL handler_methods_ok.roc: the control does not compile"; echo "$out" | head -20; rc=1; fi
 # N5 G1a (MODULES.md 1, "Nested and flat errors"). The error of an Rpc method has `Infra(Rpc.Infra)`, not a flat infra tag
 # (a handler that `?`s a storage call does not fit the flat form). The errors of bad input stay flat (`accept_with!`, `Request.json!`:
@@ -224,21 +226,22 @@ pair_all() {
   if [ $code -eq 1 ] && [ -z "$missing" ]; then echo "PASS $bad does not compile (the error has: $*)"
   else echo "FAIL $bad: it compiles, or the error does not have:$missing"; echo "$out" | head -20; rc=1; fi
   out=$("$ROC" check "$dir/$control" 2>&1)
-  if [ $? -eq 0 ]; then echo "PASS $control compiles"
+  if ok_code $?; then echo "PASS $control compiles"
   else echo "FAIL $control: the control does not compile"; echo "$out" | head -20; rc=1; fi
 }
+# The texts of nightly 2026-11-27: the error names the type of the stub (`Object(Room)`, `Service(Room)`) and the `Rpc`.
 # A method of another interface at the caller: `Object.call!` (the namespace has the interface of its class, of its `Rpc.Iface`) and `Service.call!`.
-pair_all typed_call_bad.roc typed_call_ok.roc 'type mismatch' 'Rpc(Ledger, {}, U64, Rpc.NoErr)' 'Rpc(Room, arg, ret, err)'
-pair_all namespace_named_wrong_iface_bad.roc namespace_named_wrong_iface_ok.roc 'type mismatch' 'Rpc(Room, {}, U64, Rpc.NoErr)' 'Rpc(Ledger, arg, ret, err)'
-pair_all namespace_remote_wrong_iface_bad.roc namespace_remote_wrong_iface_ok.roc 'type mismatch' 'Rpc(Room, {}, U64, Rpc.NoErr)' 'Rpc(Ledger, arg, ret, err)'
-pair_all service_call_bad.roc service_call_ok.roc 'type mismatch' 'Rpc(Ledger, {}, U64, Rpc.NoErr)' 'Rpc(Room, arg, ret, err)'
-pair_all worker_serves_service_bad.roc worker_serves_service_ok.roc 'type mismatch' 'Rpc(Room, {}, U64, Rpc.NoErr)' 'Rpc(Ledger, arg, ret, err)'
+pair_all typed_call_bad.roc typed_call_ok.roc 'type mismatch' 'Rpc(Ledger, {}, U64, Rpc.NoErr)' 'Object(Room)'
+pair_all namespace_named_wrong_iface_bad.roc namespace_named_wrong_iface_ok.roc 'type mismatch' 'Rpc(Room, {}, U64, Rpc.NoErr)' 'Object(Ledger)'
+pair_all namespace_remote_wrong_iface_bad.roc namespace_remote_wrong_iface_ok.roc 'type mismatch' 'Rpc(Room, {}, U64, Rpc.NoErr)' 'Object(Ledger)'
+pair_all service_call_bad.roc service_call_ok.roc 'type mismatch' 'Rpc(Ledger, {}, U64, Rpc.NoErr)' 'Service(Room)'
+pair_all worker_serves_service_bad.roc worker_serves_service_ok.roc 'type mismatch' 'Rpc(Room, {}, U64, Rpc.NoErr)' 'Service(Ledger)'
 # The interface of a class is the one of the methods that it serves: annotated as another interface, or used by a caller of another one.
-pair_all class_serves_other_bad.roc class_serves_other_ok.roc 'type mismatch' 'Object.Class(Ledger)' 'the annotation says it should be: Object.Class(Room)'
-pair_all class_serves_call_bad.roc class_serves_call_ok.roc 'type mismatch' 'Rpc(Room, {}, U64, Rpc.NoErr)' 'Rpc(Ledger, arg, ret, err)'
+pair_all class_serves_other_bad.roc class_serves_other_ok.roc 'type mismatch' 'rpc ?: List(Rpc.Serves(Ledger, _self))' 'rpc ?: List(Rpc.Serves(Room, Object.Self))'
+pair_all class_serves_call_bad.roc class_serves_call_ok.roc 'type mismatch' 'Rpc(Room, {}, U64, Rpc.NoErr)' 'Object(Ledger)'
 # A class, a Worker and an entry point serve the methods of one interface. An entry point has no interface in its type (`Rpc.Entrypoint`
 # is erased), so a Service of another interface that reaches it is not a compile error: only the list of one `rpc` is checked.
-pair_all class_mixed_bad.roc class_mixed_ok.roc 'incompatible types' 'Rpc.Serves(Room, Object.Self)' 'Rpc.Serves(Ledger, self)'
+pair_all class_mixed_bad.roc class_mixed_ok.roc 'incompatible types' 'Rpc.Serves(Room, Object.Self)' 'Rpc.Serves(Ledger, _self)'
 pair_all worker_rpc_mixed_bad.roc worker_rpc_mixed_ok.roc 'incompatible types' 'Rpc.Serves(Room, {})' 'Rpc.Serves(Ledger, {})'
 pair_all entrypoint_mixed_bad.roc entrypoint_mixed_ok.roc 'incompatible types' 'Rpc.Serves(Room, {})' 'Rpc.Serves(Ledger, {})'
 # No `Rpc.Iface` argument.

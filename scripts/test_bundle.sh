@@ -38,9 +38,10 @@ echo "bundle: $url"
 for app in hello with_cbor; do
 	src=examples/hello/$app.roc
 	[ "$app" = hello ] && src=examples/hello/main.roc
-	"$ROC" check "$src" --replace-dep ./platform/main.roc "$url"
+	# Exit 2 (warnings only) is a pass: the platform has 43 warnings "duplicate definition" with nightly 2026-11-27.
+	"$ROC" check "$src" --replace-dep ./platform/main.roc "$url" || [ $? -eq 2 ]
 	# `--no-cache`: a warm build cache gave other code (PLAN.md, status of 11a).
-	"$ROC" build --opt=speed --target=wasm32 --no-cache --output="$work/$app.wasm" "$src" --replace-dep ./platform/main.roc "$url"
+	"$ROC" build --opt=speed --target=wasm32 --no-cache --output="$work/$app.wasm" "$src" --replace-dep ./platform/main.roc "$url" || [ $? -eq 2 ]
 	node bench/check-layout.mjs --header platform/main.roc "$work/$app.wasm"
 done
 # The cache has the bundle and the two header packages (http, cbor): each from its URL, none from a path.
