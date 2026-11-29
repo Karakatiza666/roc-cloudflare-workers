@@ -196,7 +196,27 @@ Worker :: {
 		logs : List({ timestamp_ms : U64, level : Str, message : Str }),
 		exceptions : List({ timestamp_ms : U64, name : Str, message : Str }),
 	}.{
-		parser_for : _
+
+		## A parser by hand: the derived parser of `Request.Cf` (17 `Try` fields) does not finish in the lambda-set
+		## solver of nightly 2026-11-27 (`roc build --opt=speed` runs for more than 10 minutes, research/nightly-1127/README.md).
+		## It reads the item with `cf` as a `Cbor.Value`, then makes `Request.Cf` from the map. The bytes do not change.
+		parser_for : Cbor -> (Cbor.Reader -> Try({ value : Worker.TraceItem, rest : Cbor.Reader }, Cbor.Error))
+		parser_for = |enc| |state| {
+			wire : { value : TraceWire, rest : Cbor.Reader }
+			wire = Cbor.parse_item(enc, state)?
+			w = wire.value
+			ev = match w.event {
+				Ok(e) => {
+					cf = match e.request.cf {
+						Ok(v) => Ok(cf_of_value(v)?)
+						Err(Missing) => Err(Missing)
+					}
+					Ok({ request: { method: e.request.method, url: e.request.url, headers: e.request.headers, cf }, response: e.response })
+				}
+				Err(Missing) => Err(Missing)
+			}
+			Ok({ value: Worker.TraceItem.{ script_name: w.script_name, outcome: w.outcome, event_timestamp_ms: w.event_timestamp_ms, event: ev, logs: w.logs, exceptions: w.exceptions }, rest: wire.rest })
+		}
 
 		script_name : Worker.TraceItem -> Try(Str, [Missing])
 		script_name = |x| x.script_name
@@ -280,6 +300,62 @@ done = |r| match r {
 	Err(e) => Failed(Str.inspect(e))
 }
 
+## The bytes of `Worker.TraceItem` with `cf` as a `Cbor.Value` (the parser of `TraceItem`).
+TraceWire : {
+	script_name : Try(Str, [Missing]),
+	outcome : Str,
+	event_timestamp_ms : Try(U64, [Missing]),
+	event : Try({ request : { method : Str, url : Str, headers : List({ name : Str, value : Str }), cf : Try(Cbor.Value, [Missing]) }, response : Try({ status : U16 }, [Missing]) }, [Missing]),
+	logs : List({ timestamp_ms : U64, level : Str, message : Str }),
+	exceptions : List({ timestamp_ms : U64, name : Str, message : Str }),
+}
+
+## `Request.Cf` from the map that `js/events.js` writes (`cfPlain`): a missing value is a missing key. The same rules as
+## the derived parser: a value of the wrong type is `InvalidCbor(0)`, a missing `is_eu_country` is `MissingRequiredField`.
+cf_of_value : Cbor.Value -> Try(Request.Cf, Cbor.Error)
+cf_of_value = |v| {
+	m = match v {
+		Map(map) => map
+		_ => return Err(InvalidCbor(0))
+	}
+	is_eu_country = match m.get(Text("is_eu_country")) {
+		Ok(Bool(b)) => b
+		Ok(_) => return Err(InvalidCbor(0))
+		Err(KeyNotFound) => return Err(MissingRequiredField("is_eu_country"))
+	}
+	Ok({
+		asn: cf_field(m, "asn")?,
+		as_organization: cf_field(m, "as_organization")?,
+		colo: cf_field(m, "colo")?,
+		country: cf_field(m, "country")?,
+		is_eu_country,
+		city: cf_field(m, "city")?,
+		continent: cf_field(m, "continent")?,
+		region: cf_field(m, "region")?,
+		region_code: cf_field(m, "region_code")?,
+		postal_code: cf_field(m, "postal_code")?,
+		metro_code: cf_field(m, "metro_code")?,
+		latitude: cf_field(m, "latitude")?,
+		longitude: cf_field(m, "longitude")?,
+		timezone: cf_field(m, "timezone")?,
+		http_protocol: cf_field(m, "http_protocol")?,
+		tls_version: cf_field(m, "tls_version")?,
+		tls_cipher: cf_field(m, "tls_cipher")?,
+		client_tcp_rtt_ms: cf_field(m, "client_tcp_rtt_ms")?,
+	})
+}
+
+## One field of the map: no key is `Err(Missing)`, else the value read as the type `a` (one small derived parser).
+cf_field : Cbor.ValueMap, Str -> Try(Try(a, [Missing]), Cbor.Error) where [a.Cbor.Readable]
+cf_field = |m, name| match m.get(Text(name)) {
+	Ok(value) => {
+		parsed : Try(a, Cbor.Error)
+		parsed = Cbor.parse(Cbor.encode(value))
+		Ok(Ok(parsed?))
+	}
+	Err(KeyNotFound) => Ok(Err(Missing))
+}
+
 ## The CBOR that `js/events.js` writes for two trace items (`research/f2-queue/trace_bytes.mjs`): a fetch that threw, and a cron
 ## run. The derived parser reads a `Try` field as the value, and as `Err(Missing)` when the key is absent.
 trace_bytes : List(U8)
@@ -308,6 +384,45 @@ expect {
 		Ok([_, cron]) => cron.event == Err(Missing) and cron.script_name == Err(Missing) and cron.outcome == "ok" and cron.logs == []
 		_ => Bool.False
 	}
+}
+
+## `cf` with some fields (the hand parser of `TraceItem`): a key is `Ok`, no key is `Err(Missing)`, a text where a number
+## goes is an error, and `is_eu_country` must be there.
+cf_item : cf -> List(U8) where [cf.Cbor.Encodable([])]
+cf_item = |cf| {
+	logs : List({ timestamp_ms : U64, level : Str, message : Str })
+	logs = []
+	exceptions : List({ timestamp_ms : U64, name : Str, message : Str })
+	exceptions = []
+	headers : List({ name : Str, value : Str })
+	headers = []
+	Cbor.encode([{ outcome: "ok", logs, exceptions, event: { request: { method: "GET", url: "http://x/", headers, cf }, response: { status: 200.U16 } } }])
+}
+
+expect {
+	items : Try(List(Worker.TraceItem), _)
+	items = Cbor.parse(cf_item({ asn: 13335.U32, colo: "AMS", is_eu_country: Bool.True, client_tcp_rtt_ms: 7.U64 }))
+	match items {
+		Ok([item]) => match item.event {
+			Ok(e) => match e.request.cf {
+				Ok(cf) => cf.asn == Ok(13335) and cf.colo == Ok("AMS") and cf.is_eu_country and cf.client_tcp_rtt_ms == Ok(7) and cf.country == Err(Missing) and cf.tls_cipher == Err(Missing)
+				Err(Missing) => Bool.False
+			}
+			Err(Missing) => Bool.False
+		}
+		_ => Bool.False
+	}
+}
+expect {
+	a : Try(List(Worker.TraceItem), _)
+	a = Cbor.parse(cf_item({ asn: "x", is_eu_country: Bool.False }))
+	b : Try(List(Worker.TraceItem), _)
+	b = Cbor.parse(cf_item({ colo: "AMS" }))
+	no_eu = match b {
+		Err(MissingRequiredField("is_eu_country")) => Bool.True
+		_ => Bool.False
+	}
+	a.is_err() and no_eu
 }
 
 ## The names of classes and methods (API.md AQ10): `{ default: { handlers, methods, ifaces }, objects: { Name: { handlers,
