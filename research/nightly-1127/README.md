@@ -67,3 +67,19 @@ The PIC object imports the globals `__memory_base`, `GOT.mem.__stack_high`, `GOT
 `GOT.mem.__data_end`, and its code has `MEMORY_ADDR_REL_SLEB` relocations (742) and more `GLOBAL_INDEX_LEB` relocations
 (749, not 228). The non-PIC object has none of these. The fix: `build.zig` builds the host with `.pic = false`. Nothing in
 the history of `build.zig` gives a reason for PIC (it was in the first commit).
+
+## 6. The sum of constant data with the host that is not PIC
+
+With `.pic = false`, bench/checkevery-test.mjs failed (case C: a write into the Roc literal "http://echo/f?id=" was not
+found by the heap check). `const-cover.mjs` flips the first byte of each data segment and calls `check_heap`;
+`devhost/cover.sh` builds bench/app.roc on a host variant and runs it.
+
+| Host | Data segments in the sum (check 12) | End of the range |
+| --- | --- | --- |
+| PIC | 0 to 68 (all of `.rodata`) | after the Roc literals |
+| not PIC | 0 and 1 only | 1050352: the allocator `vtable` (and the Roc host table) |
+| not PIC, `rodataEnd` without the two tables | 0 to 68 | 1051100 and after (as PIC) |
+
+`rodataEnd()` (host/host.zig) is the lowest host global with a start value. Two of these globals are constant tables
+of function pointers: the Roc host table (`ROC_HOST`) and the allocator `vtable`. With the non-PIC host the linker puts
+them before the `.rodata` of Roc. `constSum` sums both tables on their own, so they are not in the minimum now.

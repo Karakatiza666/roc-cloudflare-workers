@@ -634,8 +634,11 @@ var CONST_SUM: u64 = 0;
 
 /// The end of `.rodata`: the lowest host global with a start value (they are the first data of
 /// `.data`, which follows `.rodata`). All bytes below it, from `__global_base`, are constant.
+/// Not the Roc host table (`ROC_HOST`): it is constant (`constSum` sums it), and with a host that is not PIC
+/// (build.zig, nightly 2026-11-27) the linker puts it before the `.rodata` of Roc. With it here, the sum stopped
+/// at the table and did not cover the Roc literals (bench/checkevery-test.mjs, research/nightly-1127/README.md 6).
 fn rodataEnd() usize {
-    const firsts = [_]usize{ @intFromPtr(&SUM_MODE), @intFromPtr(ROC_HOST), lib.alloc.firstData(), lib.cpu.firstData() };
+    const firsts = [_]usize{ @intFromPtr(&SUM_MODE), lib.alloc.firstData(), lib.cpu.firstData() };
     const first = std.mem.min(usize, &firsts);
     return if (BENCH) @min(first, @intFromPtr(&WILD_SEED), @intFromPtr(&WILD_WORDS)) else first;
 }

@@ -1259,8 +1259,10 @@ pub fn sumConst(acc: u64) u64 {
 }
 
 /// The lowest address of the globals of this file with a start value (in `.data`, after `.rodata`).
+/// Not `vtable`: it is constant (`sumConst` sums it), and with a host that is not PIC (build.zig) the linker puts it
+/// before the `.rodata` of Roc (research/nightly-1127/README.md 6).
 pub fn firstData() usize {
-    return @min(@min(@intFromPtr(&FREE_MARK), @intFromPtr(&TASKS)), @min(@min(@intFromPtr(&SLOT_OWNER), @intFromPtr(&vtable)), @intFromPtr(&GROW_CHUNKS)));
+    return @min(@min(@intFromPtr(&FREE_MARK), @intFromPtr(&TASKS)), @min(@intFromPtr(&SLOT_OWNER), @intFromPtr(&GROW_CHUNKS)));
 }
 
 /// The units that the check found in a place. Only `checkTables` uses it.

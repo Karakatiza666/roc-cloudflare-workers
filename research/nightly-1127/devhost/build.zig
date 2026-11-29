@@ -9,9 +9,10 @@ pub fn build(b: *std.Build) void {
     const simd = b.option(bool, "simd", "simd128") orelse true;
     const strip = b.option(bool, "strip", "no debug info") orelse false;
     const sections = b.option(bool, "sections", "function and data sections") orelse true;
+    const bench = b.option(bool, "bench", "the bench host (test exports)") orelse false;
     const options = b.addOptions();
     options.addOption(bool, "small_buffers", false);
-    options.addOption(bool, "bench", false);
+    options.addOption(bool, "bench", bench);
     options.addOption(bool, "trace", false);
     options.addOption(bool, "track_live", true);
     options.addOption(bool, "ask_js", true);
