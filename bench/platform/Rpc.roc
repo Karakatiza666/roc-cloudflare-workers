@@ -44,16 +44,33 @@ Rpc(iface, arg, ret, err) :: { name : Str, iface_name : Str }.{
 	## The bytes of a reply as the result of `call!`: an `Err` of the callee is `Remote(err)`, a reply that does not fit
 	## is `Infra(BadData)`. The reply comes from JS (a JS callee, or the structured clone of a Roc callee): it reads with
 	## `Cbor.js_values` (`UndefinedAsNull`, `NullAsAbsent`).
-	## It reads the structural union of `Reply` (the same derived bytes): a parse into `Reply(ret, err)` with type
-	## variables crashes nightly 2026-11-27 (research/nightly-1127/p1_reply.roc).
+	## It reads the head (`ok_head` or `err_head`: a map of one entry, the derived bytes of `Reply`), then the value as
+	## `ret` or `err`. A derived parse of `Reply(ret, err)` or of `[Ok(ret), Err(err)]` at type variables crashes nightly
+	## 2026-11-27 (research/nightly-1127/README.md). A position of `InvalidCbor` is in all of `bytes`.
 	reply_of : List(U8) -> Try(ret, [Infra([BadData(Str)]), Remote(err)]) where [ret.Cbor.Readable, err.Cbor.Readable]
 	reply_of = |bytes| {
-		r : Try([Ok(ret), Err(err)], _)
-		r = Cbor.parse_with(bytes, { allow: [UndefinedAsNull, NullAsAbsent] })
-		match r {
-			Ok(Ok(v)) => Ok(v)
-			Ok(Err(e)) => Err(Remote(e))
-			Err(e) => Err(Infra(BadData(Str.inspect(e))))
+		bad = |e, at| match e {
+			InvalidCbor(pos) => Err(Infra(BadData(Str.inspect(InvalidCbor(pos + at)))))
+			MissingRequiredField(f) => Err(Infra(BadData(Str.inspect(MissingRequiredField(f)))))
+		}
+		if bytes.starts_with(ok_head) {
+			n = ok_head.len()
+			r : Try(ret, Cbor.Error)
+			r = Cbor.parse_with(bytes.drop_first(n), { allow: [UndefinedAsNull, NullAsAbsent] })
+			match r {
+				Ok(v) => Ok(v)
+				Err(e) => bad(e, n)
+			}
+		} else if bytes.starts_with(err_head) {
+			n = err_head.len()
+			r : Try(err, Cbor.Error)
+			r = Cbor.parse_with(bytes.drop_first(n), { allow: [UndefinedAsNull, NullAsAbsent] })
+			match r {
+				Ok(e) => Err(Remote(e))
+				Err(e) => bad(e, n)
+			}
+		} else {
+			Err(Infra(BadData(Str.inspect(InvalidCbor(0.U64)))))
 		}
 	}
 
@@ -192,3 +209,26 @@ ok_head = [0xa1, 0x62, 0x4f, 0x6b]
 
 err_head : List(U8)
 err_head = [0xa1, 0x63, 0x45, 0x72, 0x72]
+
+# `reply_of` (the head, then the value): `{"Ok": 7}`, `{"Err": "Nope"}`, a value that does not fit (the position is in
+# all of the bytes), and bytes that are not a reply.
+expect {
+	got : Try(I64, [Infra([BadData(Str)]), Remote([Nope])])
+	got = Rpc.reply_of(ok_head.concat([0x07]))
+	got == Ok(7)
+}
+expect {
+	got : Try(I64, [Infra([BadData(Str)]), Remote([Nope])])
+	got = Rpc.reply_of(err_head.concat([0x64, 0x4e, 0x6f, 0x70, 0x65]))
+	got == Err(Remote(Nope))
+}
+expect {
+	got : Try(I64, [Infra([BadData(Str)]), Remote([Nope])])
+	got = Rpc.reply_of(ok_head.concat([0x61, 0x78]))
+	got == Err(Infra(BadData("InvalidCbor(4)")))
+}
+expect {
+	got : Try(I64, [Infra([BadData(Str)]), Remote([Nope])])
+	got = Rpc.reply_of([0xa0])
+	got == Err(Infra(BadData("InvalidCbor(0)")))
+}

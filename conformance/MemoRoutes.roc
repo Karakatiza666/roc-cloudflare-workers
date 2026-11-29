@@ -67,7 +67,7 @@ Skew := Str.{
 		|Skew.(s), state| Encoding.encode_str(s, state)
 	}
 
-	parser_for : Cbor.Format -> (Cbor.Reader -> Try({ value : Skew, rest : Cbor.Reader }, [InvalidCbor(U64)]))
+	parser_for : Cbor.Format -> (Cbor.Reader -> Try({ value : Skew, rest : Cbor.Reader }, Cbor.Error))
 	parser_for = |enc| |state| {
 		parsed = enc.parse_i64(state)?
 		Ok({ value: Skew.(parsed.value.to_str()), rest: parsed.rest })

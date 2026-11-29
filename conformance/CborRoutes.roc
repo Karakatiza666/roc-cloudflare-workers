@@ -24,7 +24,7 @@ Tag := Str.{
 	is_eq : Tag, Tag -> Bool
 	is_eq = |Tag.(a), Tag.(b)| a == b
 
-	parser_for : Cbor.Format -> (Cbor.State -> Try({ value : Tag, rest : Cbor.State }, [InvalidCbor(U64)]))
+	parser_for : Cbor.Format -> (Cbor.State -> Try({ value : Tag, rest : Cbor.State }, Cbor.Error))
 	parser_for = |enc| |state| {
 		parsed = enc.parse_str(state)?
 		if (parsed.value.starts_with("id-")) Ok({ value: Tag.(parsed.value), rest: parsed.rest }) else Err(enc.invalid_value(state))
