@@ -21,3 +21,4 @@ bench/app_link_callee_b.roc
 bench/app_trap_none.roc
 bench/app_trace.roc
 .tmp/
+research/nightly-1127/rp/

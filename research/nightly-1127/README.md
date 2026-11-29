@@ -1,0 +1,44 @@
+# The port to nightly 2026-11-27 (release 0.0.11)
+
+Question: why does the job `nightly-layout` fail on each nightly from 2026-11-07, and what makes the platform build with `nightly-2026-11-27-f79ae91` (the newest on 2026-11-29)?
+
+## 1. The causes, by nightly
+
+From the logs of the job (`gh api repos/Karakatiza666/roc-cloudflare-workers/actions/jobs/<id>/logs`). Each later cause hid under the first error of the build.
+
+| Nightlies | First error in the job | Cause | Fix (commit) |
+| --- | --- | --- | --- |
+| 11-07 to 11-09 | panic `checked type key row normalization found duplicate tags` (conformance app) | A compiler bug of these nightlies. Not seen with 11-27. | none needed |
+| 11-10 to 11-24 | `missing method`, `parser error type mismatch` | From 11-14 the format owns the error type of a derived parser (`missing_field`, `ParseTagUnionSpec` with 4 arguments). roc-cbor 0.5.0 and the open rows `[InvalidCbor(U64), ..errs]`, `[InvalidJson(Str), ..errs]` do not compile. | roc-cbor 0.6.0, `Cbor.Readable` and `Cbor.Error`, closed `Json.Parseable` rows |
+| 11-25 to 11-27 | `invalid target configuration: minimum_memory: 0` | The field must be a multiple of 65536 from 65536. | no `minimum_memory` in the headers (the linker sizes memory, as 0 did) |
+| 11-27 (after the fixes above) | panic in boxy lowering: `a generated codec called parse_tag_union, which its checked contract does not record` | A derived parse of a generic nominal union (`Rpc.Reply(ret, err)`) at type variables. `p1_reply.roc` shows it; `p2` to `p5` do not crash. | `Rpc.reply_of` reads `[Ok(ret), Err(err)]` (the same bytes) |
+| 11-27 | `roc glue`: 11 errors in `host/ZigGlue.roc` | The glue platform changed. | `host/ZigGlue.roc` from roc `f79ae91` |
+| 11-26, 11-27 | `roc build --opt=speed` of any app does not finish (more than 10 minutes, 1 GB, 1 CPU) | See 3 | `Worker.TraceItem` has a parser by hand |
+
+## 2. The probes of the boxy panic
+
+`roc test <file>` with the safe build (`nightly-2026-11-27-f79ae91-safe`). The files take roc-cbor 0.6.0 from `.cache/roc/packages/` by absolute path: change the path on another machine.
+
+| File | Case | Result |
+| --- | --- | --- |
+| `p1_reply.roc` | `Reply(ret, err) := [Ok(ret), Err(err)]` with `parser_for : _`, parsed in a function with `where [ret.Cbor.Readable, err.Cbor.Readable]` | panic (boxy lowering) |
+| `p2_mono.roc` | `Reply := [Ok(Str), Err(Str)]`, no type variables | pass |
+| `p3_plain.roc` | the structural union `[Ok(Str), Err(Str)]` | pass |
+| `p4_generic_concrete.roc` | `Reply(ret, err)` at `Reply(Str, Str)` | pass |
+| `p5_where_plain.roc` | the structural union in the `where` function of `p1` | pass |
+
+## 3. The build that does not finish
+
+A debug build of the compiler under `gdb` (stopped after 120 s) is in `lambda_solved.instances.Discovery.visitGroup` / `instancesEqual` / `memberTrial` (`checked_pipeline.prepareMonotypeToSolved`), the lambda-set solver. The same build with `--specialize=no` finished in 21 s.
+
+`probe-cf.sh` reproduces it: a copy of the platform where the event `tail` parses `List(Request.Cf)`, the derived parser of a record of 17 `Try(_, [Missing])` fields and one `Bool`. It does not finish in 90 s. The same copy with a record of 4 to 9 `Try(Str, [Missing])` fields finishes in 27 s to 79 s (on a machine with a load of 60; the times are not exact). The fetch path alone takes 6 s.
+
+The fix: the parser of `Worker.TraceItem` reads `cf` as a `Cbor.Value` and makes `Request.Cf` from the map (`cf_of_value`). The API and the bytes do not change. An app that parses a record with many `Try` fields with `Cbor.parse` can get the same slow build: that is an upstream issue (not opened).
+
+## 4. Open items for the upstream issues
+
+| Item | Repro |
+| --- | --- |
+| Boxy lowering panic on a generic nominal union parser | `p1_reply.roc` |
+| The lambda-set solver does not finish on a record of many `Try` fields | `probe-cf.sh` |
+| `--opt=dev` of an app: `Preparing the host for a wasm dev build failed: InvalidSection` | `roc build --opt=dev --target=wasm32 examples/hello/main.roc` |
