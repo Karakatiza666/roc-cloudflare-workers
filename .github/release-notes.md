@@ -28,17 +28,17 @@ The compatibility flag `enable_request_signal` is required in the Wrangler confi
 
 ## No `cbor` entry in the app header
 
-The platform has its own module `Cbor`: `import pf.Cbor`. It wraps roc-cbor 0.5.0, which the platform
+The platform has its own module `Cbor`: `import pf.Cbor`. It wraps roc-cbor 0.6.0, which the platform
 header takes by URL. An app needs no `cbor` entry and no `http` entry.
 
 An app may add the same roc-cbor URL. The types are the same: a `Cbor.Bytes` of `pf.Cbor` goes where a `Bytes`
 of the package is wanted. If the app adds another version of roc-cbor, its types are other types.
 
-## Stored data: read before the deploy
+## Breaking changes: read before the upgrade
 
-0.0.10 changes the CBOR format of stored data (roc-cbor 0.2.3 to 0.5.0, strict reads). Before the deploy, read
-`README.md` "Changes in 0.0.10" and `MODULES.md` 1 "Migration of stored data". Run `Object.Cell.migrate!` and
-`Object.Attachment.migrate!` once after the deploy.
+0.0.11 needs Roc nightly @NIGHTLY@ (older nightlies do not compile it) and moves to roc-cbor 0.6.0:
+`where [a.Cbor.Readable]` has no type argument, the reads give `Cbor.Error`, and a `Json.Parseable` row is closed.
+Read `README.md` "Changes in 0.0.11". The bytes of stored data do not change.
 
 ## Known gaps
 
