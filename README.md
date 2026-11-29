@@ -51,6 +51,7 @@ Use the release URL. `dist/` of this repository is a local build of `scripts/bun
 | Build time | No | A `roc build --opt=speed` of an app takes 30 s to 6 min with this nightly (the conformance app: 6 min on a loaded machine). The 0.0.10 build took about 12 s for each app. |
 | Platform internals for the compiler | No | `Worker.TraceItem` has a parser by hand (the derived parser of `Request.Cf` did not finish in the compiler), and `Rpc.reply_of` reads the head of the reply by hand (the derived parse crashed the compiler). The API and the bytes do not change (`research/nightly-1127/README.md`). |
 | No `minimum_memory` in the header | No | The compiler refuses `minimum_memory: 0` from 2026-11-25. With no field, the linker sizes the memory as before. |
+| The host is not PIC | No | With this nightly a `--opt=dev` build refused the PIC host ("InvalidSection"). `build.zig` builds the host with `.pic = false`. Speed, size and dev builds work, and the speed and size builds keep the stack-first layout. |
 
 ## Changes in 0.0.10
 

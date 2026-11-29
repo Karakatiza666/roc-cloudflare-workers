@@ -45,4 +45,25 @@ The fix: the parser of `Worker.TraceItem` reads `cf` as a `Cbor.Value` and makes
 | A false "duplicate definition" for a member of a nested type | `research/dup-def/a/Url.roc` (`roc check`: 1 warning) |
 | The annotation of a top-level constant does not constrain a call | `rpc-err/D.roc`; issue text in `rpc-handler-err.md` |
 | The lambda-set solver does not finish on a record of many `Try` fields | `probe-cf.sh` |
-| `--opt=dev` of an app: `Preparing the host for a wasm dev build failed: InvalidSection` | `roc build --opt=dev --target=wasm32 examples/hello/main.roc` |
+| (fixed in the platform) `--opt=dev` of an app: `Preparing the host for a wasm dev build failed: InvalidSection` | A PIC host (section 5). Not an upstream bug if the compiler only takes non-PIC objects; an issue can ask for a clear message. |
+
+## 5. The dev build and the PIC host
+
+From nightly 2026-11-27 a `--opt=dev` build to wasm32 reads the host object as an image (`src/backend/wasm/ObjectImage.zig`,
+"Wasm fast dev link"). It gave `Preparing the host for a wasm dev build failed: InvalidSection` for each app.
+`devhost/try.sh` builds a host variant (`devhost/build.zig`) into a copy of the platform and makes a dev build of
+`examples/hello`. `wasm-sections.mjs` lists the sections, the imports by kind and the relocations.
+
+| Host variant | Size | Dev build |
+| --- | --- | --- |
+| as `build.zig` was (`.pic = true`) | 1,036,695 B | InvalidSection |
+| no debug info (`-Dstrip=true`) | 1,036,695 B | InvalidSection |
+| no simd128 | 1,570,643 B | InvalidSection |
+| no function and data sections | 1,594,924 B | InvalidSection |
+| `.pic = false` | 1,585,167 B (with debug info) | exit 0 |
+| `.pic = false`, no debug info | 1,030,491 B | exit 0 |
+
+The PIC object imports the globals `__memory_base`, `GOT.mem.__stack_high`, `GOT.mem.__global_base` and
+`GOT.mem.__data_end`, and its code has `MEMORY_ADDR_REL_SLEB` relocations (742) and more `GLOBAL_INDEX_LEB` relocations
+(749, not 228). The non-PIC object has none of these. The fix: `build.zig` builds the host with `.pic = false`. Nothing in
+the history of `build.zig` gives a reason for PIC (it was in the first commit).

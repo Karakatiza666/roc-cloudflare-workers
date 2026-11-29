@@ -21,13 +21,16 @@ pub fn build(b: *std.Build) void {
         .os_tag = .freestanding,
         .cpu_features_add = std.Target.wasm.featureSet(&.{.simd128}),
     });
-    const hostlib = b.createModule(.{ .root_source_file = b.path("hostlib/root.zig"), .target = wasm, .optimize = .ReleaseSmall, .pic = true });
+    // Not PIC: from nightly 2026-11-27 a `--opt=dev` build reads the host as an image (the compiler's ObjectImage.zig), and
+    // it refuses a PIC object ("InvalidSection": the `GOT.mem.*` global imports and the `__memory_base` relocations).
+    // The speed and size builds link the host with wasm-ld, which takes both (research/nightly-1127/devhost/).
+    const hostlib = b.createModule(.{ .root_source_file = b.path("hostlib/root.zig"), .target = wasm, .optimize = .ReleaseSmall, .pic = false });
     hostlib.addImport("build_options", options.createModule());
     // The zstd decoder (hostlib/zstd/README.md) is a module of its own, so it has its own optimize mode: ReleaseSafe
     // keeps every bounds check (a bad frame that finds a bug traps, it does not write out of its buffers) and
     // decodes 15 to 20 times faster than `std.compress.zstd` in ReleaseSmall.
-    hostlib.addImport("zstd_dec", b.createModule(.{ .root_source_file = b.path("hostlib/zstd/decompress.zig"), .target = wasm, .optimize = .ReleaseSafe, .pic = true }));
-    const host_mod = b.createModule(.{ .root_source_file = b.path("host/host.zig"), .target = wasm, .optimize = .ReleaseSmall, .pic = true });
+    hostlib.addImport("zstd_dec", b.createModule(.{ .root_source_file = b.path("hostlib/zstd/decompress.zig"), .target = wasm, .optimize = .ReleaseSafe, .pic = false }));
+    const host_mod = b.createModule(.{ .root_source_file = b.path("host/host.zig"), .target = wasm, .optimize = .ReleaseSmall, .pic = false });
     host_mod.addImport("hostlib", hostlib);
     const host = b.addObject(.{ .name = "host", .root_module = host_mod });
     host.link_function_sections = true;
