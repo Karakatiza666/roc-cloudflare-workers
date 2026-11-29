@@ -1,6 +1,7 @@
 # Check each new Roc nightly with bench/ci-layout.sh.
 # Pass: commit the nightly to compat/last-stack-first-nightly (releases pin it).
-# Fail: the job fails and opens an issue here. Then open the upstream issue at roc-lang/roc.
+# Fail: the job fails and opens an issue here (bench/nightly-notify.sh: at most one issue in ISSUE_PERIOD_DAYS days).
+# Then open the upstream issue at roc-lang/roc.
 # A data-first nightly cannot be used at all: the platform has no fallback (js/runner.js refuses the module).
 # A failed nightly does not block a release: the file keeps the last nightly that passed.
 name: nightly-layout
@@ -12,6 +13,10 @@ on:
       tag:
         description: 'Nightly tag (default: the newest)'
         required: false
+# The period of the failure issues, in days: at most one issue "Nightly check failed: <tag>" is opened in this
+# many days (open and closed issues count). The check still runs each day. Change only this number.
+env:
+  ISSUE_PERIOD_DAYS: 7
 permissions:
   contents: write
   issues: write
@@ -32,7 +37,9 @@ jobs:
         id: tag
         run: |
           tag='${{ inputs.tag }}'
-          [ -n "$tag" ] || tag=$(gh release list -R roc-lang/nightlies -L 1 --json tagName -q '.[0].tagName')
+          # The newest nightly that is not a `-safe` build (the same compiler with the safety checks of Zig on).
+          # Apps and compat/last-stack-first-nightly pin the plain tag (`roc version` gives it for both builds).
+          [ -n "$tag" ] || tag=$(gh release list -R roc-lang/nightlies -L 10 --json tagName -q '[.[] | select(.tagName | endswith("-safe") | not)][0].tagName')
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           if [ -z '${{ inputs.tag }}' ] && [ "$tag" = "$(cat compat/last-stack-first-nightly)" ]; then
             echo "skip=1" >> "$GITHUB_OUTPUT"
@@ -50,7 +57,4 @@ jobs:
           git push
       - name: Notify
         if: failure() && steps.tag.outputs.tag != ''
-        run: |
-          title='Nightly check failed: ${{ steps.tag.outputs.tag }}'
-          gh issue list --state open --search "$title in:title" --json number -q '.[0].number' | grep -q . ||
-            gh issue create --title "$title" --body "Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}. If check-layout.mjs says DATA-FIRST, the platform cannot use this nightly (no fallback): open the upstream issue at roc-lang/roc. Releases keep $(cat compat/last-stack-first-nightly)."
+        run: bench/nightly-notify.sh '${{ steps.tag.outputs.tag }}' '${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}'
