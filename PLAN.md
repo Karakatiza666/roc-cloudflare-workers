@@ -3983,6 +3983,27 @@ Tests:
 
 Next steps (not done here): release roc-cbor 0.2.3 (or 0.4.1), put its URL in the `cbor:` line of `platform/main.roc` and `bench/platform/main.roc` (and `examples/hello/with_cbor.roc`, the `CBOR` cache path of `conformance/reverts.mjs`), add `dev-check.sh` to `bench/build.sh` and `test-all.sh`, and remove the "Do not use `--opt=dev`" rows of `README.md` and `MODULES.md` 2. Then post the upstream issue of `research/blob-002/UPSTREAM-ISSUE.md`.
 
+## Status of the two read limits (2026-12-02, for 0.0.12)
+
+Input: the Talon registry. A GitHub release list of 1,426,684 bytes was `Infra(TooLarge)` at the 1 MiB default of `Http.send!`, and the reconcile failed 297 times. The design and the measurements: `research/design-notes/body-limit.md`.
+
+| Item | Result |
+| --- | --- |
+| Cost | A read of n bytes takes 2.00 n of live wasm memory at its peak (the result block and the Roc list), for `bytes`, `text` and a typed `Json.parse` (`research/body-limit/measure.mjs`, 1 to 32 MiB) |
+| `Body.default_max` | 1 MiB, for data of a client (`Request`, `Body`, `chunk!`, `Tcp.read!`): no change |
+| `Body.default_max_upstream` | New, 8 MiB: `Http`, `Response` reads, `Kv`, `D1`, `Object.Self` SQL and `list!`, `Ai`, `Vectorize` |
+| `text_with!`, `json_with!` | New for `Body`, `Request`, `Response` |
+| `TooLarge` | No change (no payload) |
+| C11 | Stays: a `Text` or `Bytes` body has the limit too. A `Response` read applies 8 MiB. |
+
+Tests:
+
+| Test | Result |
+| --- | --- |
+| `roc test platform/main.roc`: 13 new expects (the limit in the programs of `Http`, `Kv`, `D1`, `Ai`, `Vectorize`) | 279 PASS. Revert (`Http.send` and `Kv.get` back to `Body.default_max`): the 3 expects of those functions fail |
+| `conformance/run.mjs`: 4 new `http` checks; the `kv`, `d1`, `ai`, `vectorize`, `objects` limit checks moved to 8 MiB (data above 8 MiB is `TooLarge`, 1.2 to 2.2 MB is `Ok`) | PASS (the `trap` checks need `bench/out/app_trap.wasm`) |
+| `conformance/reverts.mjs`: 4 new entries (the `Http.send` default, the `Response.json!` limit, the `Request.json!` limit, `Body.json_with!` `max_bytes`) | Each caught (two builds, two reverts each, on separate checks) |
+
 ## Done when
 
 - All tests above pass, and each fails when its change is reverted (the exceptions are in "Order of work").

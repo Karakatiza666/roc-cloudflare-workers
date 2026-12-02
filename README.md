@@ -37,6 +37,17 @@ There is no npm package and no `package.json` in a project. The release notes ha
 
 Use the release URL. `dist/` of this repository is a local build of `scripts/bundle.sh` (gitignored). Its hash is not the hash of the release, so do not take a URL or a file from `dist/`.
 
+## Changes in 0.0.12 (not released yet)
+
+0.0.12 has two default limits for a read into wasm memory (`MODULES.md` MC11, `research/design-notes/body-limit.md`). No change breaks the compile. The rows marked "Behavior" change what an app gets at run time.
+
+| Item | Breaking? | Rule | What the app author does |
+| --- | --- | --- | --- |
+| `Body.default_max_upstream` (8 MiB) for data that the app asked for | Behavior | `Http.send!`, `get!`, `send_with!` with no `max_bytes`, `Response.text!`, `json!`, `bytes!`, `Kv.get!`, `get_with_metadata!`, the `D1` reads, `Object.Self.sql!`, `sql_rows!`, `list!`, `Ai.run!`, `Vectorize.query!` and `get!` read to 8 MiB, not 1 MiB. A GitHub release list of 1.4 MB was `Infra(TooLarge)` in 0.0.11. A read of n bytes takes 2n of wasm memory at its peak (measured), so one read of 8 MiB takes 16 MiB of the 80 MB wasm budget. | Nothing. To keep 1 MiB, use the `_with` form with `max_bytes: 1_048_576`. |
+| `Body.default_max` stays 1 MiB for data of a client | No | `Request.text!`, `json!`, `bytes!`, `Body.text!`, `json!`, `bytes!`, `chunk!`, `Tcp.read!`. A client picks the size of its body. | Nothing. |
+| `text_with!`, `json_with!` | No (new) | `Body`, `Request` and `Response` have `text_with!` and `json_with!` with `{ max_bytes : U64 }`, as `bytes_with!`. | After `Http.send_with!` with a `max_bytes` above 8 MiB, read with `res.json_with!({ max_bytes })` and the same value: `res.json!()` keeps 8 MiB. |
+| `TooLarge` | No | The tag stays `TooLarge` (in `Infra` for the reads of data that the app asked for), with no payload: it is in 13 modules and in `Rpc.Infra`. | Log the error of a read: `Str.inspect(e)` shows `Infra(TooLarge)`. |
+
 ## Changes in 0.0.11
 
 0.0.11 moves the platform to Roc `nightly-2026-11-27-f79ae91` and roc-cbor 0.6.0. Older nightlies are not supported (`min_nightly` is the same nightly). Breaking changes are marked BREAKING in the first column.
