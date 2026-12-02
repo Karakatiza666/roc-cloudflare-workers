@@ -2,7 +2,7 @@
 
 A Roc platform for Cloudflare Workers. The app compiles to a wasm32 reactor. The host is in Zig. Effects (fetch, D1, R2, KV, Cache API, Durable Object SQL) are direct-style hosted functions that wait on JS promises through JSPI.
 
-Status: phases A and B are built (`PLAN.md`). The release files are made by `scripts/bundle.sh` and published by `.github/workflows/release.yml` (`PLAN.md` 11). The latest release is 0.0.11: see "Changes in 0.0.11".
+Status: phases A and B are built (`PLAN.md`). The release files are made by `scripts/bundle.sh` and published by `.github/workflows/release.yml` (`PLAN.md` 11). The latest release is 0.0.12: see "Changes in 0.0.12".
 
 | Document | Content |
 | --- | --- |
@@ -37,7 +37,7 @@ There is no npm package and no `package.json` in a project. The release notes ha
 
 Use the release URL. `dist/` of this repository is a local build of `scripts/bundle.sh` (gitignored). Its hash is not the hash of the release, so do not take a URL or a file from `dist/`.
 
-## Changes in 0.0.12 (not released yet)
+## Changes in 0.0.12
 
 0.0.12 has two default limits for a read into wasm memory (`MODULES.md` MC11, `research/design-notes/body-limit.md`). No change breaks the compile. The rows marked "Behavior" change what an app gets at run time.
 
