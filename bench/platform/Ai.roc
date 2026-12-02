@@ -1,6 +1,6 @@
 ## The Workers AI binding (MODULES.md 13): `env[name].run(model, input, options)`, one wait. Typed in and out (MC5): the
 ## input crosses as one `Packed` CBOR value (JS reads a plain object), and the result comes back as one `Packed` value
-## (`pf.pack`, API.md 5.2), to `Body.default_max` bytes (MC11). A field of the result that the type does not name is
+## (`pf.pack`, API.md 5.2), to `Body.default_max_upstream` bytes (MC11). A field of the result that the type does not name is
 ## skipped. An app that names `Cbor` adds the `roc-cbor` URL to its header (PLAN.md 8c, DC1).
 import Io
 import Js
@@ -18,19 +18,19 @@ Ai :: { name : Str }.{
 
 	## `run(model, input)`: the output as the type of the call (MC7).
 	run : Ai, Str, input -> Io(out, [Infra([AiErr(Io.Thrown), BadData(Str), TooLarge])]) where [input.Cbor.Writable, out.Cbor.Readable]
-	run = |ai, model, input| run_io(ai, model, input, { gateway: Err(NoGateway), max_bytes: Body.default_max })
+	run = |ai, model, input| run_io(ai, model, input, { gateway: Err(NoGateway), max_bytes: Body.default_max_upstream })
 
 	run! : Ai, Str, input => Try(out, [Infra([AiErr(Io.Thrown), BadData(Str), TooLarge])]) where [input.Cbor.Writable, out.Cbor.Readable]
 	run! = |ai, model, input| Io.run!(run(ai, model, input))
 
 	## `gateway`: the `gateway` option of `run` (AI Gateway). `cache_ttl_ms` is `cacheTtl` in seconds, rounded up (MC10).
-	## `max_bytes`: the limit of the output (default `Body.default_max`, MC11).
+	## `max_bytes`: the limit of the output (default `Body.default_max_upstream`, MC11).
 	run_with : Ai, Str, input, Ai.Options -> Io(out, [Infra([AiErr(Io.Thrown), BadData(Str), TooLarge])]) where [input.Cbor.Writable, out.Cbor.Readable]
 	run_with = |ai, model, input, opts| run_io(
 		ai,
 		model,
 		input,
-		{ gateway: opts.?gateway.map_err(|_| NoGateway), max_bytes: opts.?max_bytes ?? Body.default_max },
+		{ gateway: opts.?gateway.map_err(|_| NoGateway), max_bytes: opts.?max_bytes ?? Body.default_max_upstream },
 	)
 
 	run_with! : Ai, Str, input, Ai.Options => Try(out, [Infra([AiErr(Io.Thrown), BadData(Str), TooLarge])]) where [input.Cbor.Writable, out.Cbor.Readable]
@@ -109,3 +109,23 @@ gateway_js = |g| {
 
 expect gateway_js({ id: "g" }) == Obj([("id", Text("g"))])
 expect gateway_js({ id: "g", skip_cache: Bool.True, cache_ttl_ms: 1500, cache_key: "k" }) == Obj([("id", Text("g")), ("skipCache", Bool(Bool.True)), ("cacheTtl", Int(2)), ("cacheKey", Text("k"))])
+
+## The limits (the last `Int` argument) of the `pf` calls of a program (the MC11 tests below).
+pf_limits : List(Js.Op) -> List(I64)
+pf_limits = |prog| prog.keep_oks(|op| pf_limit(op))
+
+pf_limit : Js.Op -> Try(I64, [NoLimit])
+pf_limit = |op| match op {
+	Call(Root("pf"), _, args) => match args.last() {
+		Ok(Lit(Int(n))) => Ok(n)
+		_ => Err(NoLimit)
+	}
+	_ => Err(NoLimit)
+}
+
+# MC11: an AI output is data that the app asked for: `Body.default_max_upstream` (8 MiB), not 1 MiB.
+expect {
+	io : Io({ response : Str }, _)
+	io = Ai.binding("AI").run("@cf/m", { prompt: "x" })
+	pf_limits(io.ops) == [8_388_608]
+}

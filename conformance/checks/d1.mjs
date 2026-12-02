@@ -25,6 +25,7 @@ export const checks = [
       'CREATE TABLE release (grp TEXT, version TEXT)',
       'CREATE TABLE kv (k TEXT PRIMARY KEY, v TEXT)',
       'CREATE TABLE blobs (x TEXT)',
+      'CREATE TABLE hugeblobs (x TEXT)',
       'CREATE TABLE rid (id INTEGER PRIMARY KEY, v TEXT)',
       'CREATE TABLE pt (k TEXT, a, b INTEGER, c, d)',
       'CREATE TABLE pi (k TEXT PRIMARY KEY, v INTEGER)',
@@ -39,8 +40,9 @@ export const checks = [
     const big = [I64_MAX, -I64_MAX, -2687166099708853831n];
     for (let i = 0; i < big.length; i++) await db.prepare('INSERT INTO bigids (k, id) VALUES (?, CAST(? AS INTEGER))').bind(i, String(big[i])).run();
     await db.prepare('INSERT INTO nums (k, i, x) VALUES (1, ?, ?)').bind(Number(P53 - 1n), 2 ** 60).run();
-    // 12 rows of 100,000 bytes: 1.2 MB of rows, above the 1 MiB limit of MC11.
+    // 12 rows of 100,000 bytes: 1.2 MB of rows, below the 8 MiB default of MC11 and above 1 MiB. 90 rows: 9 MB, above 8 MiB.
     for (let i = 0; i < 12; i++) await db.prepare('INSERT INTO blobs (x) VALUES (?)').bind('x'.repeat(100000)).run();
+    await db.prepare("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 90) INSERT INTO hugeblobs (x) SELECT printf('%.*c', 100000, 'x') FROM n").run();
   }],
   // PLAN.md 8c: `all!` gives rows of the type of the call; a query with 3 rows gives 3 rows.
   ['d1 all!', async (t) => {
@@ -149,10 +151,13 @@ export const checks = [
     const want = 'Ok [(1, "ann"), (2, "bob")]';
     for (const how of ['', '_io', '_with', '_with_io']) answer(await route(t, 'session_tuples', 'SELECT id, name FROM people WHERE id < 3 ORDER BY id', '', `&how=${how}&max=1000`), want);
   }],
-  ['d1 all_tuples! on a D1.Session: rows above 1 MiB are TooLarge, all_tuples_with! with 2 MiB gives the rows', async (t) => {
+  // MC11: the default limit of a D1 read is `Body.default_max_upstream` (8 MiB, 0.0.12; it was 1 MiB).
+  ['d1 all_tuples! on a D1.Session: 1.2 MB of rows is Ok, 9 MB is TooLarge, all_tuples_with! with 2 MiB gives 1.2 MB', async (t) => {
     const sql = 'SELECT 1, x FROM blobs';
-    answer(await route(t, 'session_tuples', sql, '', '&type=big&how='), 'Err Infra(TooLarge)');
-    answer(await route(t, 'session_tuples', sql, '', '&type=big&how=_io'), 'Err Infra(TooLarge)');
+    answer(await route(t, 'session_tuples', sql, '', '&type=big&how='), 'Ok rows=12');
+    answer(await route(t, 'session_tuples', 'SELECT 1, x FROM hugeblobs', '', '&type=big&how='), 'Err Infra(TooLarge)');
+    answer(await route(t, 'session_tuples', 'SELECT 1, x FROM hugeblobs', '', '&type=big&how=_io'), 'Err Infra(TooLarge)');
+    answer(await route(t, 'session_tuples', sql, '', `&type=big&how=_with&max=${1024 * 1024}`), 'Err Infra(TooLarge)');
     answer(await route(t, 'session_tuples', sql, '', `&type=big&how=_with&max=${2 * 1024 * 1024}`), 'Ok rows=12');
     answer(await route(t, 'session_tuples', sql, '', `&type=big&how=_with_io&max=${2 * 1024 * 1024}`), 'Ok rows=12');
   }],
@@ -181,8 +186,10 @@ export const checks = [
     ok(r.status === 200 && r.body.startsWith('Err Infra(BadData('), `got ${r.status} ${r.body}`);
     return r.body;
   }],
-  ['d1 all_tuples! of rows above 1 MiB is TooLarge, all_tuples_with! with max_bytes of 2 MiB gives the rows', async (t) => {
-    answer(await route(t, 'all_tuples', 'SELECT 1, x FROM blobs', '', '&type=big'), 'Err Infra(TooLarge)');
+  ['d1 all_tuples! of 1.2 MB of rows is Ok, of 9 MB is TooLarge, all_tuples_with! with max_bytes of 2 MiB gives 1.2 MB', async (t) => {
+    answer(await route(t, 'all_tuples', 'SELECT 1, x FROM blobs', '', '&type=big'), 'Ok rows=12');
+    answer(await route(t, 'all_tuples', 'SELECT 1, x FROM hugeblobs', '', '&type=big'), 'Err Infra(TooLarge)');
+    answer(await route(t, 'all_tuples_with', 'SELECT 1, x FROM blobs', '', `&type=big&max=${1024 * 1024}`), 'Err Infra(TooLarge)');
     answer(await route(t, 'all_tuples_with', 'SELECT 1, x FROM blobs', '', `&type=big&max=${2 * 1024 * 1024}`), 'Ok rows=12');
   }],
   // PLAN.md 8c: 2 inserts and a select in one batch: 3 results, and `first()` of the third reads the count. One crossing.
@@ -200,13 +207,18 @@ export const checks = [
       ok(r.status === 200 && r.body.startsWith('Ok results=2 '), `${name}: got ${r.body}`);
     }
   }],
-  // MC11: a read above the limit is TooLarge, before any copy into wasm.
-  ['d1 all! of rows above 1 MiB is TooLarge, all_with! with max_bytes of 2 MiB gives the rows', async (t) => {
-    answer(await route(t, 'all', 'SELECT x FROM blobs', '', '&type=big'), 'Err Infra(TooLarge)');
+  // MC11: a read above the limit is TooLarge, before any copy into wasm. The default is `Body.default_max_upstream`
+  // (8 MiB, 0.0.12; it was 1 MiB).
+  ['d1 all! of 1.2 MB of rows is Ok, of 9 MB is TooLarge, all_with! with max_bytes of 1 MiB is TooLarge and of 2 MiB gives the rows', async (t) => {
+    answer(await route(t, 'all', 'SELECT x FROM blobs', '', '&type=big'), 'Ok rows=12');
+    answer(await route(t, 'all', 'SELECT x FROM hugeblobs', '', '&type=big'), 'Err Infra(TooLarge)');
+    answer(await route(t, 'all_with', 'SELECT x FROM blobs', '', `&type=big&max=${1024 * 1024}`), 'Err Infra(TooLarge)');
     answer(await route(t, 'all_with', 'SELECT x FROM blobs', '', `&type=big&max=${2 * 1024 * 1024}`), 'Ok rows=12');
-    answer(await route(t, 'rows', 'SELECT x FROM blobs'), 'Err Infra(TooLarge)');
+    ok((await route(t, 'rows', 'SELECT x FROM blobs')).body.startsWith('Ok { columns: ["x"]'), 'rows! of 1.2 MB');
+    answer(await route(t, 'rows', 'SELECT x FROM hugeblobs'), 'Err Infra(TooLarge)');
     ok((await route(t, 'rows_with', 'SELECT x FROM blobs', '', `&max=${2 * 1024 * 1024}`)).body.startsWith('Ok { columns: ["x"]'), 'rows_with! with 2 MiB');
-    answer(await route(t, 'batch', 'SELECT x FROM blobs WHERE rowid <= 6;SELECT x FROM blobs WHERE rowid > 6'), 'Err Infra(TooLarge)');
+    ok((await route(t, 'batch', 'SELECT x FROM blobs WHERE rowid <= 6;SELECT x FROM blobs WHERE rowid > 6')).body.startsWith('Ok results=2 '), 'batch! of 1.2 MB');
+    answer(await route(t, 'batch', 'SELECT x FROM hugeblobs WHERE rowid <= 45;SELECT x FROM hugeblobs WHERE rowid > 45'), 'Err Infra(TooLarge)');
     ok((await route(t, 'batch_with', 'SELECT x FROM blobs WHERE rowid <= 6;SELECT x FROM blobs WHERE rowid > 6', '', `&max=${2 * 1024 * 1024}`)).body.startsWith('Ok results=2 '), 'batch_with! with 2 MiB');
   }],
   // PLAN.md 8c: `with_session!(Primary)`: NotFound before a query, Ok after an insert, and `After(bookmark)` reads the row.

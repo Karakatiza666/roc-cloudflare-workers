@@ -18,9 +18,9 @@ D1 :: { name : Str }.{
 	declare : D1 -> { name : Str, kind : Str, props : List((Str, Str)) }
 	declare = |b| { name: b.name, kind: "d1", props: [] }
 
-	## The rows as the type of the call: `rows : List(Pkg)`. To `Body.default_max` bytes of CBOR.
+	## The rows as the type of the call: `rows : List(Pkg)`. To `Body.default_max_upstream` bytes of CBOR.
 	all : D1, Str, params -> Io(rows, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable, params.Cbor.Writable]
-	all = |db, sql, params| all_io(start(db), sql, Cbor.encode(params), Body.default_max)
+	all = |db, sql, params| all_io(start(db), sql, Cbor.encode(params), Body.default_max_upstream)
 
 	all! : D1, Str, params => Try(rows, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable, params.Cbor.Writable]
 	all! = |db, sql, params| Io.run!(all(db, sql, params))
@@ -38,7 +38,7 @@ D1 :: { name : Str }.{
 	## `x ?: a` (absent) or `x : Try(a, [Missing])` (`Err(Missing)`), and a required field is `BadData` (roc-cbor 0.2.2).
 	## A `Bool` item or field reads 0 and 1.
 	all_tuples : D1, Str, params -> Io(rows, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable, params.Cbor.Writable]
-	all_tuples = |db, sql, params| all_tuples_io(start(db), sql, Cbor.encode(params), Body.default_max)
+	all_tuples = |db, sql, params| all_tuples_io(start(db), sql, Cbor.encode(params), Body.default_max_upstream)
 
 	all_tuples! : D1, Str, params => Try(rows, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable, params.Cbor.Writable]
 	all_tuples! = |db, sql, params| Io.run!(all_tuples(db, sql, params))
@@ -51,7 +51,7 @@ D1 :: { name : Str }.{
 
 	## The first row (D1 `first()`), or `NotFound`.
 	first : D1, Str, params -> Io(row, [NotFound, Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [row.Cbor.Readable, params.Cbor.Writable]
-	first = |db, sql, params| first_io(start(db), sql, Cbor.encode(params), Body.default_max)
+	first = |db, sql, params| first_io(start(db), sql, Cbor.encode(params), Body.default_max_upstream)
 
 	first! : D1, Str, params => Try(row, [NotFound, Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [row.Cbor.Readable, params.Cbor.Writable]
 	first! = |db, sql, params| Io.run!(first(db, sql, params))
@@ -71,7 +71,7 @@ D1 :: { name : Str }.{
 
 	## Rows with no types (`raw({ columnNames: true })`), for columns that are not known at compile time.
 	rows : D1, Str, params -> Io(Sql.Rows, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), TooLarge])]) where [params.Cbor.Writable]
-	rows = |db, sql, params| rows_io(start(db), sql, Cbor.encode(params), Body.default_max)
+	rows = |db, sql, params| rows_io(start(db), sql, Cbor.encode(params), Body.default_max_upstream)
 
 	rows! : D1, Str, params => Try(Sql.Rows, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), TooLarge])]) where [params.Cbor.Writable]
 	rows! = |db, sql, params| Io.run!(rows(db, sql, params))
@@ -83,9 +83,9 @@ D1 :: { name : Str }.{
 	rows_with! = |db, sql, params, opts| Io.run!(rows_with(db, sql, params, opts))
 
 	## One transaction and one crossing (API.md 6.2): one `D1.Result` for each statement, in order. The rows of all
-	## statements together are at most `Body.default_max` bytes.
+	## statements together are at most `Body.default_max_upstream` bytes.
 	batch : D1, List(Sql.Stmt) -> Io(List(D1.Result), [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), TooLarge])])
-	batch = |db, stmts| batch_io(start(db), stmts, Body.default_max)
+	batch = |db, stmts| batch_io(start(db), stmts, Body.default_max_upstream)
 
 	batch! : D1, List(Sql.Stmt) => Try(List(D1.Result), [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), TooLarge])])
 	batch! = |db, stmts| Io.run!(batch(db, stmts))
@@ -137,7 +137,7 @@ D1 :: { name : Str }.{
 # `D1` (nightly 2026-11-27 warns "duplicate definition" in a nested block, research/dup-def/).
 D1Session :: { ref : Js.Ref }.{
 	all : D1.Session, Str, params -> Io(rows, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable, params.Cbor.Writable]
-	all = |s, sql, params| all_io(session_start(s), sql, Cbor.encode(params), Body.default_max)
+	all = |s, sql, params| all_io(session_start(s), sql, Cbor.encode(params), Body.default_max_upstream)
 
 	all! : D1.Session, Str, params => Try(rows, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable, params.Cbor.Writable]
 	all! = |s, sql, params| Io.run!(all(s, sql, params))
@@ -152,7 +152,7 @@ D1Session :: { ref : Js.Ref }.{
 	## its order, so the caller keeps the order in the SQL. About twice as fast as `all` for 200 rows (PLAN.md 8g). The same
 	## limit and integer rules as `all`; `BadData` names the column by its index (from 0), not by name.
 	all_tuples : D1.Session, Str, params -> Io(rows, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable, params.Cbor.Writable]
-	all_tuples = |s, sql, params| all_tuples_io(session_start(s), sql, Cbor.encode(params), Body.default_max)
+	all_tuples = |s, sql, params| all_tuples_io(session_start(s), sql, Cbor.encode(params), Body.default_max_upstream)
 
 	all_tuples! : D1.Session, Str, params => Try(rows, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable, params.Cbor.Writable]
 	all_tuples! = |s, sql, params| Io.run!(all_tuples(s, sql, params))
@@ -164,7 +164,7 @@ D1Session :: { ref : Js.Ref }.{
 	all_tuples_with! = |s, sql, params, opts| Io.run!(all_tuples_with(s, sql, params, opts))
 
 	first : D1.Session, Str, params -> Io(row, [NotFound, Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [row.Cbor.Readable, params.Cbor.Writable]
-	first = |s, sql, params| first_io(session_start(s), sql, Cbor.encode(params), Body.default_max)
+	first = |s, sql, params| first_io(session_start(s), sql, Cbor.encode(params), Body.default_max_upstream)
 
 	first! : D1.Session, Str, params => Try(row, [NotFound, Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), BadData(Str), TooLarge])]) where [row.Cbor.Readable, params.Cbor.Writable]
 	first! = |s, sql, params| Io.run!(first(s, sql, params))
@@ -182,7 +182,7 @@ D1Session :: { ref : Js.Ref }.{
 	run! = |s, sql, params| Io.run!(run(s, sql, params))
 
 	rows : D1.Session, Str, params -> Io(Sql.Rows, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), TooLarge])]) where [params.Cbor.Writable]
-	rows = |s, sql, params| rows_io(session_start(s), sql, Cbor.encode(params), Body.default_max)
+	rows = |s, sql, params| rows_io(session_start(s), sql, Cbor.encode(params), Body.default_max_upstream)
 
 	rows! : D1.Session, Str, params => Try(Sql.Rows, [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), TooLarge])]) where [params.Cbor.Writable]
 	rows! = |s, sql, params| Io.run!(rows(s, sql, params))
@@ -194,7 +194,7 @@ D1Session :: { ref : Js.Ref }.{
 	rows_with! = |s, sql, params, opts| Io.run!(rows_with(s, sql, params, opts))
 
 	batch : D1.Session, List(Sql.Stmt) -> Io(List(D1.Result), [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), TooLarge])])
-	batch = |s, stmts| batch_io(session_start(s), stmts, Body.default_max)
+	batch = |s, stmts| batch_io(session_start(s), stmts, Body.default_max_upstream)
 
 	batch! : D1.Session, List(Sql.Stmt) => Try(List(D1.Result), [Constraint(Sql.Constraint), Infra([D1Err(Io.Thrown), TooLarge])])
 	batch! = |s, stmts| Io.run!(batch(s, stmts))
@@ -484,3 +484,29 @@ expect first_item([0x82, 0xa1, 0x61, 0x61, 0x82, 0x01, 0x02, 0x07]) == Ok([0xa1,
 expect first_item([0x80]) == Err(Empty)
 expect first_item([0xa0]) == Err(Bad)
 expect first_item([0x81, 0x82, 0x01]) == Err(Bad)
+
+## The limits (the last `Int` argument) of the `pf` calls of a program (the MC11 tests below).
+pf_limits : List(Js.Op) -> List(I64)
+pf_limits = |prog| prog.keep_oks(|op| pf_limit(op))
+
+pf_limit : Js.Op -> Try(I64, [NoLimit])
+pf_limit = |op| match op {
+	Call(Root("pf"), _, args) => match args.last() {
+		Ok(Lit(Int(n))) => Ok(n)
+		_ => Err(NoLimit)
+	}
+	_ => Err(NoLimit)
+}
+
+# MC11: a D1 read is data that the app asked for: `Body.default_max_upstream` (8 MiB), not 1 MiB.
+expect {
+	io : Io(List({ a : I64 }), _)
+	io = D1.binding("DB").all("SELECT 1 AS a", Sql.none)
+	pf_limits(io.ops) == [8_388_608]
+}
+expect {
+	io : Io({ a : I64 }, _)
+	io = D1.binding("DB").first("SELECT 1 AS a", Sql.none)
+	pf_limits(io.ops) == [8_388_608]
+}
+expect pf_limits(D1.binding("DB").rows("SELECT 1 AS a", Sql.none).ops) == [8_388_608]

@@ -12,17 +12,17 @@ import http.Method
 
 Http :: [].{
 
-	## `fetch(request)`, and the body to `Body.default_max` bytes: one wait.
+	## `fetch(request)`, and the body to `Body.default_max_upstream` bytes: one wait.
 	send : Request -> Io(Response, [Infra([Network(Io.Thrown), HttpErr(Io.Thrown), TooLarge])])
-	send = |req| Io.new(ops(req, Read(Body.default_max), Err(MissingField), Err(MissingField)), read)
+	send = |req| Io.new(ops(req, Read(Body.default_max_upstream), Err(MissingField), Err(MissingField)), read)
 
 	send! : Request => Try(Response, [Infra([Network(Io.Thrown), HttpErr(Io.Thrown), TooLarge])])
 	send! = |req| Io.run!(send(req))
 
-	## `max_bytes`: the limit of the body (default `Body.default_max`). `timeout_ms`: `AbortSignal.timeout`, a timeout
+	## `max_bytes`: the limit of the body (default `Body.default_max_upstream`). `timeout_ms`: `AbortSignal.timeout`, a timeout
 	## is `Network`. `cf`: the `cf` options of `fetch` (`cacheTtl`, `cacheEverything`), a `Js` object of the app.
 	send_with : Request, { max_bytes ?: U64, timeout_ms ?: U64, cf ?: Js } -> Io(Response, [Infra([Network(Io.Thrown), HttpErr(Io.Thrown), TooLarge])])
-	send_with = |req, opts| Io.new(ops(req, Read(opts.?max_bytes ?? Body.default_max), opts.?timeout_ms, opts.?cf), read)
+	send_with = |req, opts| Io.new(ops(req, Read(opts.?max_bytes ?? Body.default_max_upstream), opts.?timeout_ms, opts.?cf), read)
 
 	send_with! : Request, { max_bytes ?: U64, timeout_ms ?: U64, cf ?: Js } => Try(Response, [Infra([Network(Io.Thrown), HttpErr(Io.Thrown), TooLarge])])
 	send_with! = |req, opts| Io.run!(send_with(req, opts))
@@ -195,3 +195,22 @@ expect Http.cloudflare_error(Response.from_status(403).with_body(Text("error cod
 expect Http.cloudflare_error(Response.from_status(200).with_body(Text("error code: 1003"))) == Err(NotCloudflareError)
 expect Http.cloudflare_error(Response.from_status(500).with_body(Text("error code: 10x3"))) == Err(NotCloudflareError)
 expect Http.cloudflare_error(Response.from_status(500).with_body(Text("oops error code: 1003"))) == Err(NotCloudflareError)
+
+## The limit of the `pf.readUpTo` call of a program (the tests below).
+read_limit : List(Js.Op) -> Try(I64, [NoRead])
+read_limit = |prog| match prog.find_first(|op| op_is_read(op)) {
+	Ok(Call(_, _, [_, Lit(Int(n))])) => Ok(n)
+	_ => Err(NoRead)
+}
+
+op_is_read : Js.Op -> Bool
+op_is_read = |op| match op {
+	Call(Root("pf"), "readUpTo", _) => Bool.True
+	_ => Bool.False
+}
+
+# MC11: `send` and `get` read data that the app asked for, to `Body.default_max_upstream` (8 MiB), not 1 MiB.
+expect read_limit(Http.send(Request.get("https://x/")).ops) == Ok(8_388_608)
+expect read_limit(Http.get("https://x/").ops) == Ok(8_388_608)
+expect read_limit(Http.send_with(Request.get("https://x/"), { timeout_ms: 5 }).ops) == Ok(8_388_608)
+expect read_limit(Http.send_with(Request.get("https://x/"), { max_bytes: 20 }).ops) == Ok(20)

@@ -202,10 +202,10 @@ Object(iface) :: { namespace : Str, jurisdiction : Str, target : [Named(Str), Id
 		id : Object.Self -> Str
 		id = |self| self.id
 
-		## Rows as the type of the call (`rows : List(Row)`), to `Body.default_max` bytes of CBOR: `sql.exec(...).toArray()`,
+		## Rows as the type of the call (`rows : List(Row)`), to `Body.default_max_upstream` bytes of CBOR: `sql.exec(...).toArray()`,
 		## then `pf.pack`. The integer rules of `D1.all!` (MODULES.md 5.1): `CAST(x AS TEXT)` reads into an `I64`.
 		sql! : Object.Self, Str, params => Try(rows, [Constraint(Sql.Constraint), Infra([SqlErr(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable, params.Cbor.Writable]
-		sql! = |self, sql, params| sql_typed!(self, sql, Cbor.encode(params), Body.default_max)
+		sql! = |self, sql, params| sql_typed!(self, sql, Cbor.encode(params), Body.default_max_upstream)
 
 		sql_with! : Object.Self, Str, params, { max_bytes : U64 } => Try(rows, [Constraint(Sql.Constraint), Infra([SqlErr(Io.Thrown), BadData(Str), TooLarge])]) where [rows.Cbor.Readable, params.Cbor.Writable]
 		sql_with! = |self, sql, params, opts| sql_typed!(self, sql, Cbor.encode(params), opts.max_bytes)
@@ -225,9 +225,9 @@ Object(iface) :: { namespace : Str, jurisdiction : Str, target : [Named(Str), Id
 			}
 		}
 
-		## Rows with no types: the column names, then the values (`raw()`), to `Body.default_max` bytes.
+		## Rows with no types: the column names, then the values (`raw()`), to `Body.default_max_upstream` bytes.
 		sql_rows! : Object.Self, Str, params => Try(Sql.Rows, [Constraint(Sql.Constraint), Infra([SqlErr(Io.Thrown), TooLarge])]) where [params.Cbor.Writable]
-		sql_rows! = |self, sql, params| sql_raw!(self, sql, Cbor.encode(params), Body.default_max)
+		sql_rows! = |self, sql, params| sql_raw!(self, sql, Cbor.encode(params), Body.default_max_upstream)
 
 		sql_rows_with! : Object.Self, Str, params, { max_bytes : U64 } => Try(Sql.Rows, [Constraint(Sql.Constraint), Infra([SqlErr(Io.Thrown), TooLarge])]) where [params.Cbor.Writable]
 		sql_rows_with! = |self, sql, params, opts| sql_raw!(self, sql, Cbor.encode(params), opts.max_bytes)
@@ -288,7 +288,7 @@ Object(iface) :: { namespace : Str, jurisdiction : Str, target : [Named(Str), Id
 		delete_all! = |self| Io.run!(delete_all(self))
 
 		## The keys of the sync KV storage (the cells), in UTF-8 order: `storage.kv.list()`. The values stay in JS. All keys
-		## to `Body.default_max` bytes (MC11): `TooLarge` past it.
+		## to `Body.default_max_upstream` bytes (MC11): `TooLarge` past it.
 		list! : Object.Self => Try(List(Str), [Infra([TooLarge, StorageErr(Io.Thrown)])])
 		list! = |self| self.list_with!({})
 
@@ -315,7 +315,7 @@ Object(iface) :: { namespace : Str, jurisdiction : Str, target : [Named(Str), Id
 				Get(Root("ctx"), "storage"),
 				Get(Slot(0), "kv"),
 				Call(Slot(1), "list", [Lit(Obj(o3))]),
-				Call(Root("pf"), "keys", [Slot(2), Lit(Int(limit(Body.default_max)))]),
+				Call(Root("pf"), "keys", [Slot(2), Lit(Int(limit(Body.default_max_upstream)))]),
 			]
 			match Js.call!(ops) {
 				Ok(Arr(keys)) => Ok(

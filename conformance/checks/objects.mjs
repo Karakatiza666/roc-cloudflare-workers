@@ -94,8 +94,9 @@ export const checks = [
     answer(await counter(t, 'sql_rows'), 'Ok({ columns: ["id", "u", "b", "r", "z"], rows: [[Int(1), Text("a"), Blob([1, 2, 3]), Real(1.5), Null]] })');
     answer(await counter(t, 'sql_rows_with'), 'Err(Infra(TooLarge))');
   }],
-  ['objects sql! of 2 MiB of rows is TooLarge, sql_with! with max_bytes of 4 MiB gives the rows', async (t) =>
-    answer(await counter(t, 'sql_big'), 'default=Err Infra(TooLarge) two=Err Infra(TooLarge) four=Ok rows=22 rows=Err Infra(TooLarge)')],
+  // MC11: the default limit of `sql!` and `sql_rows!` is `Body.default_max_upstream` (8 MiB, 0.0.12; it was 1 MiB).
+  ['objects sql! of 2.2 MB of rows is Ok, of 9.2 MB is TooLarge, sql_with! with max_bytes of 2 MiB is TooLarge and of 4 MiB gives the rows', async (t) =>
+    answer(await counter(t, 'sql_big'), 'default=Ok rows=22 two=Err Infra(TooLarge) four=Ok rows=22 rows=Ok rows=22 huge=Err Infra(TooLarge) huge_rows=Err Infra(TooLarge)')],
   ['objects cells a1, a2, b1: list_with! with prefix "a" gives ["a1", "a2"]', async (t) =>
     answer(await counter(t, 'cells', 'cells'), 'prefix=Ok(["a1", "a2"]) all=Ok(["a1", "a2", "b1"]) after=Ok(["a2"])')],
   ['objects Object.Cell get!, set!, delete!', async (t) =>

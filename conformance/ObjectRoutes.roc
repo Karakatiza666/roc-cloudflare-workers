@@ -263,11 +263,16 @@ counter_fetch! = |self, req| match req.segments() {
 		four : Try(List(Big), _)
 		four = self.sql_with!("SELECT x FROM big", Sql.none, { max_bytes: 4_194_304 })
 		rows = self.sql_rows!("SELECT x FROM big", Sql.none)
+		# 70 more rows: 9.2 MB, above `Body.default_max_upstream` (8 MiB).
+		_ = self.sql_run!("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 70) INSERT INTO big (x) SELECT printf('%.*c', 100000, 'x') FROM n", Sql.none)
+		huge : Try(List(Big), _)
+		huge = self.sql!("SELECT x FROM big", Sql.none)
+		huge_rows = self.sql_rows!("SELECT x FROM big", Sql.none)
 		show = |r| match r {
 			Ok(list) => "Ok rows=${List.len(list).to_str()}"
 			Err(e) => "Err ${Str.inspect(e)}"
 		}
-		answer("default=${show(small)} two=${show(two)} four=${show(four)} rows=${show(rows.map_ok(|x| x.rows))}")
+		answer("default=${show(small)} two=${show(two)} four=${show(four)} rows=${show(rows.map_ok(|x| x.rows))} huge=${show(huge)} huge_rows=${show(huge_rows.map_ok(|x| x.rows))}")
 	}
 	["sql_syntax"] => answer(Str.inspect(self.sql_run!("SELEC 1", Sql.none)))
 	# Cells a1, a2, b1: `list_with!` with a prefix, `list!` of all keys.

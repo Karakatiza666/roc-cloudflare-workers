@@ -38,9 +38,9 @@ Kv(a) :: { name : Str, write : a -> Try(Js, Str), read : List(U8) -> Try(a, Str)
 	declare : Kv(a) -> { name : Str, kind : Str, props : List((Str, Str)) }
 	declare = |b| { name: b.name, kind: "kv", props: [] }
 
-	## `get(key, { type: "stream" })` and the stream to `Body.default_max` bytes: one wait.
+	## `get(key, { type: "stream" })` and the stream to `Body.default_max_upstream` bytes: one wait.
 	get : Kv(a), Str -> Io(a, [NotFound, Infra([KvErr(Io.Thrown), BadData(Str), TooLarge])])
-	get = |kv, key| get_io(kv, key, Err(MissingField), Body.default_max)
+	get = |kv, key| get_io(kv, key, Err(MissingField), Body.default_max_upstream)
 
 	get! : Kv(a), Str => Try(a, [NotFound, Infra([KvErr(Io.Thrown), BadData(Str), TooLarge])])
 	get! = |kv, key| Io.run!(kv.get(key))
@@ -71,7 +71,7 @@ Kv(a) :: { name : Str, write : a -> Try(Js, Str), read : List(U8) -> Try(a, Str)
 
 	## `cache_ttl_ms`: a value under 30 s is raised to 30 s (KV throws for less). `max_bytes`: the limit of the value.
 	get_with : Kv(a), Str, { cache_ttl_ms ?: U64, max_bytes ?: U64 } -> Io(a, [NotFound, Infra([KvErr(Io.Thrown), BadData(Str), TooLarge])])
-	get_with = |kv, key, opts| get_io(kv, key, opts.?cache_ttl_ms, opts.?max_bytes ?? Body.default_max)
+	get_with = |kv, key, opts| get_io(kv, key, opts.?cache_ttl_ms, opts.?max_bytes ?? Body.default_max_upstream)
 
 	get_with! : Kv(a), Str, { cache_ttl_ms ?: U64, max_bytes ?: U64 } => Try(a, [NotFound, Infra([KvErr(Io.Thrown), BadData(Str), TooLarge])])
 	get_with! = |kv, key, opts| Io.run!(kv.get_with(key, opts))
@@ -79,13 +79,13 @@ Kv(a) :: { name : Str, write : a -> Try(Js, Str), read : List(U8) -> Try(a, Str)
 	## `getWithMetadata`. The type of the metadata comes from the annotation at the call (MC7). A key with no metadata
 	## has `Err(Missing)` in `metadata`. KV stores the metadata as JSON.
 	get_with_metadata : Kv(a), Str -> Io({ value : a, metadata : Try(m, [Missing]) }, [NotFound, Infra([KvErr(Io.Thrown), BadData(Str), TooLarge])]) where [m.Cbor.Readable]
-	get_with_metadata = |kv, key| meta_io(kv, key, Err(MissingField), Body.default_max)
+	get_with_metadata = |kv, key| meta_io(kv, key, Err(MissingField), Body.default_max_upstream)
 
 	get_with_metadata! : Kv(a), Str => Try({ value : a, metadata : Try(m, [Missing]) }, [NotFound, Infra([KvErr(Io.Thrown), BadData(Str), TooLarge])]) where [m.Cbor.Readable]
 	get_with_metadata! = |kv, key| Io.run!(kv.get_with_metadata(key))
 
 	get_with_metadata_with : Kv(a), Str, { cache_ttl_ms ?: U64, max_bytes ?: U64 } -> Io({ value : a, metadata : Try(m, [Missing]) }, [NotFound, Infra([KvErr(Io.Thrown), BadData(Str), TooLarge])]) where [m.Cbor.Readable]
-	get_with_metadata_with = |kv, key, opts| meta_io(kv, key, opts.?cache_ttl_ms, opts.?max_bytes ?? Body.default_max)
+	get_with_metadata_with = |kv, key, opts| meta_io(kv, key, opts.?cache_ttl_ms, opts.?max_bytes ?? Body.default_max_upstream)
 
 	get_with_metadata_with! : Kv(a), Str, { cache_ttl_ms ?: U64, max_bytes ?: U64 } => Try({ value : a, metadata : Try(m, [Missing]) }, [NotFound, Infra([KvErr(Io.Thrown), BadData(Str), TooLarge])]) where [m.Cbor.Readable]
 	get_with_metadata_with! = |kv, key, opts| Io.run!(kv.get_with_metadata_with(key, opts))
@@ -415,3 +415,26 @@ expect read_options(Ok(0)) == [("type", Text("stream")), ("cacheTtl", Int(30))]
 expect read_options(Ok(29_999)) == [("type", Text("stream")), ("cacheTtl", Int(30))]
 expect read_options(Ok(30_000)) == [("type", Text("stream")), ("cacheTtl", Int(30))]
 expect page_of(Obj([("keys", Arr([Obj([("name", Text("a")), ("expiration", Int(5))]), Obj([("name", Text("b"))])])), ("cursor", Text("c1"))])).next == More("c1")
+
+## The limits (the last `Int` argument) of the `pf` calls of a program (the MC11 tests below).
+pf_limits : List(Js.Op) -> List(I64)
+pf_limits = |prog| prog.keep_oks(|op| pf_limit(op))
+
+pf_limit : Js.Op -> Try(I64, [NoLimit])
+pf_limit = |op| match op {
+	Call(Root("pf"), _, args) => match args.last() {
+		Ok(Lit(Int(n))) => Ok(n)
+		_ => Err(NoLimit)
+	}
+	_ => Err(NoLimit)
+}
+
+# MC11: a KV read is data that the app asked for: `Body.default_max_upstream` (8 MiB), not 1 MiB.
+expect pf_limits(Kv.text("KV").get("k").ops) == [8_388_608]
+expect {
+	io : Io({ value : Str, metadata : Try(Str, [Missing]) }, _)
+	io = Kv.text("KV").get_with_metadata("k")
+	pf_limits(io.ops) == [8_388_608]
+}
+expect pf_limits(Kv.text("KV").get_with("k", { cache_ttl_ms: 60_000 }).ops) == [8_388_608]
+expect pf_limits(Kv.text("KV").get_with("k", { max_bytes: 9 }).ops) == [9]

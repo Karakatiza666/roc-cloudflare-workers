@@ -65,14 +65,25 @@ VectorizeRoutes :: [].{
 					Err(e) => Str.inspect(e)
 				},
 			)
-			# A result of 1.2 MB (the namespace `big` of the stub, or the id `big`): `TooLarge`. Vectorize has no `max_bytes` form: only the default limit (MC11).
-			["query_big"] => matches(index.query_with!(q, { namespace: "big", return_metadata: All }))
+			# A result of 9,000,000 bytes (the namespace `huge` of the stub, or the id `huge`): above the default limit (8 MiB, MC11), `TooLarge`.
+			["query_huge"] => matches(index.query_with!(q, { namespace: "huge", return_metadata: All }))
+			# A result of 1.2 MB (the namespace `big`) with the default limit: the match comes.
+			["query_big"] => match index.query_with!(q, { namespace: "big", return_metadata: All }) {
+				Ok(res) => ok("count=${res.count.to_str()} genre_len=${res.matches.map(|m| m.metadata.map_ok(|x| x.genre.count_utf8_bytes()) ?? 0).sum().to_str()}")
+				Err(e) => ok(Str.inspect(e))
+			}
 			# The same with `max_bytes` of 2 MB: the match comes, and the size of its metadata shows.
 			["query_big_max"] => match index.query_with!(q, { namespace: "big", return_metadata: All, max_bytes: 2_000_000 }) {
 				Ok(res) => ok("count=${res.count.to_str()} genre_len=${res.matches.map(|m| m.metadata.map_ok(|x| x.genre.count_utf8_bytes()) ?? 0).sum().to_str()}")
 				Err(e) => ok(Str.inspect(e))
 			}
-			["get_big"] => stored(index.get!(["big"]))
+			# `max_bytes` of 1 MB, below the result of 1.2 MB: `TooLarge`.
+			["query_big_small"] => matches(index.query_with!(q, { namespace: "big", return_metadata: All, max_bytes: 1_000_000 }))
+			["get_huge"] => stored(index.get!(["huge"]))
+			["get_big"] => match index.get!(["big"]) {
+				Ok(vs) => ok("count=${vs.len().to_str()} genre_len=${vs.map(|v| v.metadata.map_ok(|x| x.genre.count_utf8_bytes()) ?? 0).sum().to_str()}")
+				Err(e) => ok(Str.inspect(e))
+			}
 			# A binding that is not in the config: the `Call` on undefined throws (OP7).
 			["missing"] => {
 				absent : Vectorize(Meta)

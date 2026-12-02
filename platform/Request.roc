@@ -136,11 +136,18 @@ Request :: {
 		Err(NotFound)
 	}
 
+	## The reads of a request take `Body.default_max` (1 MiB): a client picks the size (MC11).
 	text! : Request => Try(Str, [TooLarge, BadData(Str), BodyErr(Io.Thrown)])
 	text! = |r| r.body.text!()
 
+	text_with! : Request, { max_bytes : U64 } => Try(Str, [TooLarge, BadData(Str), BodyErr(Io.Thrown)])
+	text_with! = |r, opts| r.body.text_with!(opts)
+
 	json! : Request => Try(a, [TooLarge, BadData(Str), BodyErr(Io.Thrown)]) where [a.Json.Parseable([InvalidJson(Str)])]
 	json! = |r| r.body.json!()
+
+	json_with! : Request, { max_bytes : U64 } => Try(a, [TooLarge, BadData(Str), BodyErr(Io.Thrown)]) where [a.Json.Parseable([InvalidJson(Str)])]
+	json_with! = |r, opts| r.body.json_with!(opts)
 
 	bytes! : Request => Try(List(U8), [TooLarge, BodyErr(Io.Thrown)])
 	bytes! = |r| r.body.bytes!()

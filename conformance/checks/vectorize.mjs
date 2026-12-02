@@ -91,9 +91,13 @@ export const checks = [
     const r = await t.get('/vectorize/query_wrong');
     ok(r.status === 200 && r.body.startsWith('BadData vector a: the metadata does not fit the type'), `got ${r.status} ${r.body}`);
   }],
-  ['vectorize query_with!, get!: a result above 1 MiB is TooLarge, query_with! with max_bytes of 2 MB gives it', async (t) => {
-    answer(await t.get('/vectorize/query_big'), 'TooLarge');
-    answer(await t.get('/vectorize/get_big'), 'TooLarge');
+  // MC11: the default limit of a result is `Body.default_max_upstream` (8 MiB, 0.0.12; it was 1 MiB).
+  ['vectorize query_with!, get!: a result of 1.2 MB is Ok, above 8 MiB is TooLarge, query_with! with max_bytes of 2 MB gives 1.2 MB', async (t) => {
+    answer(await t.get('/vectorize/query_huge'), 'TooLarge');
+    answer(await t.get('/vectorize/get_huge'), 'TooLarge');
+    answer(await t.get('/vectorize/query_big'), 'count=1 genre_len=1200000');
+    answer(await t.get('/vectorize/get_big'), 'count=1 genre_len=1200000');
+    answer(await t.get('/vectorize/query_big_small'), 'TooLarge');
     answer(await t.get('/vectorize/query_big_max'), 'count=1 genre_len=1200000');
   }],
   ['vectorize query!: a binding that is not in the config is VectorizeErr', async (t) => answer(await t.get('/vectorize/missing'), 'VectorizeErr TypeError: Cannot read properties of undefined (reading \'query\')')],

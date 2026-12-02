@@ -42,8 +42,10 @@ export const checks = [
     answer(await t.get('/ai/run_with_max?model=@cf/m&prompt=g&max=5000'), 'Ok len=13 echo @cf/m: g');
     eq((await only(t))[2], null, 'options');
   }],
-  ['ai run!: an output above 1 MiB is TooLarge, run_with! with max_bytes of 2 MiB gives it', async (t) => {
-    answer(await t.get('/ai/run?model=@test/big&prompt=x'), 'TooLarge');
+  // MC11: the default limit of an output is `Body.default_max_upstream` (8 MiB, 0.0.12; it was 1 MiB).
+  ['ai run!: an output of 1.2 MB is Ok, above 8 MiB is TooLarge; run_with! max_bytes of 100 is TooLarge, of 2 MB gives 1.2 MB', async (t) => {
+    answer(await t.get('/ai/run?model=@test/big&prompt=x'), `Ok len=1200000 ${'x'.repeat(40)}`);
+    answer(await t.get('/ai/run?model=@test/huge&prompt=x'), 'TooLarge');
     answer(await t.get('/ai/run_with_max?model=@test/big&prompt=x&max=100'), 'TooLarge');
     answer(await t.get('/ai/run_with_max?model=@test/big&prompt=x&max=2000000'), `Ok len=1200000 ${'x'.repeat(40)}`);
   }],

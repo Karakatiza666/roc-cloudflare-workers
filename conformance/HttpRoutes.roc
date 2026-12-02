@@ -44,6 +44,32 @@ HttpRoutes :: [].{
 				res = Response.from_text(200, "a").with_status(418).with_body(Text("teapot"))
 				Response.from_text(200, "${Str.inspect(out.method())} ${out.url()} ${Str.inspect(out.body())} ${res.status().to_str()} ${Str.inspect(res.body())}")
 			}
+			# MC11 (0.0.12): `send!` and the reads of its `Response` take `Body.default_max_upstream` (8 MiB). The
+			# answer is the size, not the body.
+			["send_len"] => match Http.send!(Request.get(url)) {
+				Ok(res) => match res.bytes!() {
+					Ok(b) => Response.from_text(200, "${res.status().to_str()} len=${b.len().to_str()}")
+					Err(e) => Response.from_text(200, "body ${Str.inspect(e)}")
+				}
+				Err(Infra(e)) => Response.from_text(200, error(e))
+			}
+			["send_json"] => match Http.send!(Request.get(url)) {
+				Ok(res) => Response.from_text(200, items(res.json!()))
+				Err(Infra(e)) => Response.from_text(200, error(e))
+			}
+			# `send_with!` with a larger `max_bytes`: `json!` keeps its own limit (8 MiB), `json_with!` and `text_with!`
+			# take the same `max_bytes`.
+			["send_with_json"] => match Http.send_with!(Request.get(url), { max_bytes: Q.num(req, "max") }) {
+				Ok(res) => {
+					text_len = res.text_with!({ max_bytes: Q.num(req, "max") }).map_ok(|s| s.count_utf8_bytes())
+					Response.from_text(200, "json=${items(res.json!())} json_with=${items(res.json_with!({ max_bytes: Q.num(req, "max") }))} text_with=${Str.inspect(text_len)}")
+				}
+				Err(Infra(e)) => Response.from_text(200, error(e))
+			}
+			# The reads of the request: `Body.default_max` (1 MiB, data of a client), or the `_with` limit.
+			["req_json"] => Response.from_text(200, items(req.json!()))
+			["req_json_with"] => Response.from_text(200, items(req.json_with!({ max_bytes: Q.num(req, "max") })))
+			["req_text_with"] => Response.from_text(200, Str.inspect(req.text_with!({ max_bytes: Q.num(req, "max") }).map_ok(|s| s.count_utf8_bytes())))
 			["get"] => show!(Http.get!(url))
 			["get_io"] => show!(Io.run!(Http.get(url)))
 			# The errors of `Http` join the errors of another module in one crossing (API.md 6.5).
@@ -88,4 +114,11 @@ error = |e| match e {
 	Network(t) => "Network ${t.name}: ${t.message}"
 	HttpErr(t) => "HttpErr ${t.name}: ${t.message}"
 	TooLarge => "TooLarge"
+}
+
+## A JSON list of texts: the number of items and their bytes, or the error.
+items : Try(List(Str), e) -> Str
+items = |r| match r {
+	Ok(list) => "Ok items=${list.len().to_str()} bytes=${list.map(|s| s.count_utf8_bytes()).sum().to_str()}"
+	Err(e) => "Err ${Str.inspect(e)}"
 }

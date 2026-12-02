@@ -51,7 +51,8 @@ const cf = {
 };
 
 // A local HTTP server for the `Http` checks: `/hello` (text), `/ten` (10 bytes), `/slow` (answers after 2 s), `/broken` (6 MiB, then a broken connection), `/big`, `/drip` (`Body.chunk!`), `/echo` (the
-// method, the header `x-test` and the body), `/status/<n>` (that status, no body).
+// method, the header `x-test` and the body), `/status/<n>` (that status, no body), `/json?n=` (a JSON list of texts of 998
+// `x`, n bytes or a little less).
 const PAT = Uint8Array.from({ length: 65536 + 251 }, (_, i) => i % 251);
 const server = createServer((req, res) => {
   const chunks = [];
@@ -94,6 +95,14 @@ const server = createServer((req, res) => {
         else res.end();
       };
       return next();
+    }
+    if (path === '/json') {
+      const n = Number(new URL(req.url, 'http://x').searchParams.get('n'));
+      const item = `"${'x'.repeat(998)}"`;
+      const count = Math.max(1, Math.floor((n - 1) / (item.length + 1)));
+      const body = `[${Array(count).fill(item).join(',')}]`;
+      res.writeHead(200, { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) });
+      return res.end(body);
     }
     if (path === '/echo_json') return res.end(`${req.method} ${req.headers['content-type'] ?? '-'} ${Buffer.concat(chunks).toString()}`);
     if (path === '/echo') return res.end(`${req.method} ${req.headers['x-test'] ?? '-'} ${Buffer.concat(chunks).toString()}`);

@@ -98,14 +98,22 @@ Response :: { status : U16, headers : List(Header) ?? [], body : Body ?? Empty, 
 		}
 	}
 
+	## The reads of a response take `Body.default_max_upstream` (8 MiB): the app asked for the response (MC11).
+	## After `Http.send_with!` with a larger `max_bytes`, read with the `_with` form and the same `max_bytes`.
 	text! : Response => Try(Str, [Infra([TooLarge, BadData(Str), BodyErr(Io.Thrown)])])
-	text! = |r| r.body.text!().map_err(|e| Infra(e))
+	text! = |r| r.text_with!({ max_bytes: Body.default_max_upstream })
+
+	text_with! : Response, { max_bytes : U64 } => Try(Str, [Infra([TooLarge, BadData(Str), BodyErr(Io.Thrown)])])
+	text_with! = |r, opts| r.body.text_with!(opts).map_err(|e| Infra(e))
 
 	json! : Response => Try(a, [Infra([TooLarge, BadData(Str), BodyErr(Io.Thrown)])]) where [a.Json.Parseable([InvalidJson(Str)])]
-	json! = |r| r.body.json!().map_err(|e| Infra(e))
+	json! = |r| r.json_with!({ max_bytes: Body.default_max_upstream })
+
+	json_with! : Response, { max_bytes : U64 } => Try(a, [Infra([TooLarge, BadData(Str), BodyErr(Io.Thrown)])]) where [a.Json.Parseable([InvalidJson(Str)])]
+	json_with! = |r, opts| r.body.json_with!(opts).map_err(|e| Infra(e))
 
 	bytes! : Response => Try(List(U8), [Infra([TooLarge, BodyErr(Io.Thrown)])])
-	bytes! = |r| r.body.bytes!().map_err(|e| Infra(e))
+	bytes! = |r| r.bytes_with!({ max_bytes: Body.default_max_upstream })
 
 	bytes_with! : Response, { max_bytes : U64 } => Try(List(U8), [Infra([TooLarge, BodyErr(Io.Thrown)])])
 	bytes_with! = |r, opts| r.body.bytes_with!(opts).map_err(|e| Infra(e))

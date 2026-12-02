@@ -1,5 +1,5 @@
 // `Kv` and `Kv.Cell` (MODULES.md 5.2, 9, PLAN.md 8f): routes of conformance/KvRoutes.roc on the local namespace `KV` of Miniflare.
-// The first check writes the big value (2 MiB) and some keys with the binding of Miniflare, not with the module.
+// The first check writes the big value (2 MiB), the huge value (9 MiB) and some keys with the binding of Miniflare, not with the module.
 import { answer, eq, ok } from '../assert.mjs';
 
 export const options = { kvNamespaces: ['KV'] };
@@ -24,6 +24,7 @@ export const checks = [
   ['kv setup (a big value and keys, with the binding of Miniflare)', async (t) => {
     const kv = await t.mf.getKVNamespace('KV');
     await kv.put('big', 'x'.repeat(2 * MiB));
+    await kv.put('huge', 'x'.repeat(9 * MiB));
     await kv.put('small', 'hello');
     // The text of a JS Worker that wrote 2^60 as an integer (a JS number cannot hold it: the text is written by hand).
     await kv.put('js-json', '{"theme":"dark","n":1,"big":1152921504606846976}');
@@ -90,17 +91,19 @@ export const checks = [
     answer(await route(t, 'bytes_get', k), 'Ok [0, 1, 254, 255]');
     eq(JSON.stringify([...new Uint8Array(await (await t.mf.getKVNamespace('KV')).get(k, 'arrayBuffer'))]), '[0,1,254,255]', 'the stored bytes');
   }],
-  // PLAN.md 8f: `get!` of 2 MiB is `TooLarge`; `get_with!` with `max_bytes`.
-  ['kv get! of 2 MiB is TooLarge, get_with! with max_bytes gives it', async (t) => {
-    answer(await route(t, 'len', 'big'), 'Err Infra(TooLarge)');
+  // MC11: the default limit of `get!` is `Body.default_max_upstream` (8 MiB, 0.0.12; it was 1 MiB); `get_with!` with `max_bytes`.
+  ['kv get! of 2 MiB is Ok, of 9 MiB is TooLarge, get_with! with max_bytes gives it', async (t) => {
+    answer(await route(t, 'len', 'big'), `Ok len=${2 * MiB}`);
+    answer(await route(t, 'len', 'huge'), 'Err Infra(TooLarge)');
+    answer(await route(t, 'len_with', 'huge', `&max=${10 * MiB}`), `Ok len=${9 * MiB}`);
     answer(await route(t, 'len_with', 'big', `&max=${4 * MiB}`), `Ok len=${2 * MiB}`);
     answer(await route(t, 'len_with_io', 'big', `&max=${4 * MiB}`), `Ok len=${2 * MiB}`);
     answer(await route(t, 'len_with', 'big', `&max=${2 * MiB - 1}`), 'Err Infra(TooLarge)');
     answer(await route(t, 'len_with', 'big', `&max=${2 * MiB}`), `Ok len=${2 * MiB}`);
   }],
-  ['kv get! of 2 MiB takes no wasm memory', async (t) => {
+  ['kv get! of 9 MiB takes no wasm memory', async (t) => {
     const before = Number((await t.get('/__mem')).body);
-    answer(await route(t, 'len', 'big'), 'Err Infra(TooLarge)');
+    answer(await route(t, 'len', 'huge'), 'Err Infra(TooLarge)');
     const grew = Number((await t.get('/__mem')).body) - before;
     ok(grew < 1_048_576, `wasm memory grew by ${grew} bytes`);
     return `${grew} bytes`;

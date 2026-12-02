@@ -6,19 +6,30 @@ import Io
 
 Body := [Empty, Text(Str), Bytes(List(U8)), Stream(Js.Ref)].{
 
-	## The default limit of a read into wasm memory: 1 MiB (MC11).
+	## The default limit of a read into wasm memory of data that a client sends: 1 MiB (MC11). The reads of a
+	## `Request`, of a `Body` and `chunk!` use it. A client picks the size, so the limit stays small.
 	default_max : U64
 	default_max = 1_048_576
+
+	## The default limit of a read into wasm memory of data that the app asked for: 8 MiB (MC11). `Http.send!`, the
+	## reads of a `Response`, `Kv`, `D1`, `Object.Self` SQL, `Ai` and `Vectorize` use it. A read of n bytes takes
+	## 2n of wasm memory at its peak (`research/design-notes/body-limit.md`).
+	default_max_upstream : U64
+	default_max_upstream = 8_388_608
 
 	## The formats of `compress!` and `decompress!`.
 	Format : [Gzip, Deflate]
 
 	## The body as UTF-8 text, to `default_max` bytes.
 	text! : Body => Try(Str, [TooLarge, BadData(Str), BodyErr(Io.Thrown)])
-	text! = |body| match body {
-		Text(s) => if (s.count_utf8_bytes() > default_max) Err(TooLarge) else Ok(s)
+	text! = |body| text_with!(body, { max_bytes: default_max })
+
+	## The body as UTF-8 text, to `max_bytes`. More is `TooLarge`.
+	text_with! : Body, { max_bytes : U64 } => Try(Str, [TooLarge, BadData(Str), BodyErr(Io.Thrown)])
+	text_with! = |body, { max_bytes }| match body {
+		Text(s) => if (s.count_utf8_bytes() > max_bytes) Err(TooLarge) else Ok(s)
 		_ => {
-			bytes = match bytes_with!(body, { max_bytes: default_max }) {
+			bytes = match bytes_with!(body, { max_bytes: max_bytes }) {
 				Ok(b) => b
 				Err(TooLarge) => return Err(TooLarge)
 				Err(BodyErr(t)) => return Err(BodyErr(t))
@@ -29,8 +40,12 @@ Body := [Empty, Text(Str), Bytes(List(U8)), Stream(Js.Ref)].{
 
 	## The body as JSON, to `default_max` bytes. A parse error is `BadData` (MODULES.md 15).
 	json! : Body => Try(a, [TooLarge, BadData(Str), BodyErr(Io.Thrown)]) where [a.Json.Parseable([InvalidJson(Str)])]
-	json! = |body| {
-		text = text!(body)?
+	json! = |body| json_with!(body, { max_bytes: default_max })
+
+	## The body as JSON, to `max_bytes`. More is `TooLarge`, a parse error is `BadData`.
+	json_with! : Body, { max_bytes : U64 } => Try(a, [TooLarge, BadData(Str), BodyErr(Io.Thrown)]) where [a.Json.Parseable([InvalidJson(Str)])]
+	json_with! = |body, opts| {
+		text = text_with!(body, opts)?
 		Json.parse(text).map_err(|e| BadData(Str.inspect(e)))
 	}
 

@@ -20,18 +20,20 @@ const sseStream = (...events) => new ReadableStream({
   },
 });
 
-// Workers AI: `run(model, input, options)`. `@test/throw` throws, `@test/big` gives 1.2 MB, a stream input gives server-sent events.
+// Workers AI: `run(model, input, options)`. `@test/throw` throws, `@test/big` gives 1.2 MB, `@test/huge` 9,000,000 bytes (above
+// `Body.default_max_upstream`, 8 MiB), a stream input gives server-sent events.
 const AI = {
   run(model, input, options) {
     rec('AI', 'run', [model, input, options]);
     if (model === '@test/throw') throw new Error('no such model');
     if (model === '@test/big') return { response: 'x'.repeat(1_200_000) };
+    if (model === '@test/huge') return { response: 'x'.repeat(9_000_000) };
     if (input && input.stream === true) return sseStream('{"response":"a"}', '{"response":"b"}', '[DONE]');
     return { response: `echo ${model}: ${input?.prompt ?? ''}`, usage: { prompt_tokens: 3, completion_tokens: 2 } };
   },
 };
 
-// Vectorize v2: an in-memory index (the namespace `big` has one match with 1.2 MB of metadata). `query` gives the vectors by id, with the score 1 / (rank + 1); `filter` is an equality
+// Vectorize v2: an in-memory index (the namespace `big` has one match with 1.2 MB of metadata, `huge` with 9,000,000 bytes). `query` gives the vectors by id, with the score 1 / (rank + 1); `filter` is an equality
 // filter on the metadata; `returnValues` and `returnMetadata` decide the fields of a match.
 let store = new Map();
 const VECTORIZE = {
@@ -39,6 +41,7 @@ const VECTORIZE = {
     rec('VECTORIZE', 'query', [vector, options]);
     if (!Array.isArray(vector)) throw new TypeError('the query vector is not an array');
     if (options.namespace === 'big') return { matches: [{ id: 'big', score: 1, metadata: { genre: 'x'.repeat(1_200_000), year: 1 } }], count: 1 };
+    if (options.namespace === 'huge') return { matches: [{ id: 'huge', score: 1, metadata: { genre: 'x'.repeat(9_000_000), year: 1 } }], count: 1 };
     let all = [...store.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
     if (options.namespace !== undefined) all = all.filter((v) => v.namespace === options.namespace);
     if (options.filter) all = all.filter((v) => Object.entries(options.filter).every(([k, want]) => v.metadata?.[k] === want));
@@ -64,6 +67,7 @@ const VECTORIZE = {
   getByIds(ids) {
     rec('VECTORIZE', 'getByIds', [ids]);
     if (ids.includes('big')) return [{ id: 'big', values: [], metadata: { genre: 'x'.repeat(1_200_000), year: 1 } }];
+    if (ids.includes('huge')) return [{ id: 'huge', values: [], metadata: { genre: 'x'.repeat(9_000_000), year: 1 } }];
     return ids.filter((id) => store.has(id)).map((id) => store.get(id));
   },
   deleteByIds(ids) {

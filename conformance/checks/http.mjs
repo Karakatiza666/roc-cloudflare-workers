@@ -5,6 +5,7 @@ import { answer, eq, ok } from '../assert.mjs';
 export const options = {};
 
 const q = (url) => encodeURIComponent(url);
+const MiB = 1024 * 1024;
 // One wait for each crossing: `send!` reads the body in its crossing.
 const once = (r, n = 1) => ok(r.waits === n, `${r.waits} waits, want ${n}`);
 
@@ -26,6 +27,31 @@ export const checks = [
   ['http send_with! max_bytes', async (t) => {
     answer(await t.get(`/http/send_with?max=4&url=${q(t.server + '/ten')}`), 'TooLarge');
     answer(await t.get(`/http/send_with?max=10&url=${q(t.server + '/ten')}`), '200 0123456789');
+  }],
+  // MC11 (0.0.12): `send!` reads to `Body.default_max_upstream` (8 MiB; it was 1 MiB). 8 MiB is Ok, one byte more is TooLarge.
+  ['http send! reads 2 MiB and exactly 8 MiB, 8 MiB + 1 is TooLarge', async (t) => {
+    answer(await t.get(`/http/send_len?url=${q(t.server + '/big?n=' + 2 * MiB)}`), `200 len=${2 * MiB}`);
+    answer(await t.get(`/http/send_len?url=${q(t.server + '/big?n=' + 8 * MiB)}`), `200 len=${8 * MiB}`);
+    answer(await t.get(`/http/send_len?url=${q(t.server + '/big?n=' + (8 * MiB + 1))}`), 'TooLarge');
+  }],
+  // A GitHub release list of 1,426,684 bytes was TooLarge in 0.0.11 (send! and json! of 1 MiB).
+  ['http send! then json! of a JSON body of 1.5 MB', async (t) => {
+    answer(await t.get(`/http/send_json?url=${q(t.server + '/json?n=1500000')}`), 'Ok items=1498 bytes=1495004');
+  }],
+  // After `send_with!` with a larger `max_bytes`, `json!` keeps 8 MiB: `json_with!` and `text_with!` take the same `max_bytes`.
+  ['http send_with! of 9 MiB: json! is TooLarge, json_with! and text_with! with the same max_bytes read it', async (t) => {
+    const r = await t.get(`/http/send_with_json?max=${10 * MiB}&url=${q(t.server + '/json?n=' + 9 * MiB)}`);
+    answer(r, 'json=Err Infra(TooLarge) json_with=Ok items=9427 bytes=9408146 text_with=Ok(9436428)');
+  }],
+  // The reads of a request keep `Body.default_max` (1 MiB): a client picks the size.
+  ['http request json! of 2 MiB is TooLarge, json_with! and text_with! with max_bytes read it', async (t) => {
+    const item = `"${'x'.repeat(998)}"`;
+    const body = new TextEncoder().encode(`[${Array(2100).fill(item).join(',')}]`);
+    const post = () => ({ method: 'POST', body });
+    answer(await t.get('/http/req_json', post()), 'Err TooLarge');
+    answer(await t.get(`/http/req_json_with?max=${4 * MiB}`, post()), 'Ok items=2100 bytes=2095800');
+    answer(await t.get(`/http/req_text_with?max=${4 * MiB}`, post()), `Ok(${body.length})`);
+    answer(await t.get(`/http/req_text_with?max=${body.length - 1}`, post()), 'Err(TooLarge)');
   }],
   ['http send_with (Io twin)', async (t) => {
     answer(await t.get(`/http/send_with_io?max=4&url=${q(t.server + '/ten')}`), 'TooLarge');

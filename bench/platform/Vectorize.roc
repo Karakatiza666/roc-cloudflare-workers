@@ -1,7 +1,7 @@
 ## A Vectorize index (MODULES.md 13): `env[name].query`, `upsert`, `insert`, `getByIds`, `deleteByIds` (the index API v2),
 ## one wait each. The metadata of a vector is JSON at rest, so the constant has the format `Json` and the type of the
 ## metadata (MC5, MC6): `index : Vectorize(Meta)`, `index = Vectorize.json("INDEX")`.
-## A result is a `Js` tree (`pf.limit`, to `Body.default_max` bytes, MC11) that the module reads in Roc: a `where` clause
+## A result is a `Js` tree (`pf.limit`, to `Body.default_max_upstream` bytes, MC11) that the module reads in Roc: a `where` clause
 ## cannot name a record with a type variable inside (MODULES.md 15). The metadata of each vector goes to JSON text, then
 ## to the type. A vector goes out as one JSON text that JS reads with `JSON.parse`, because a record with optional fields
 ## has no JSON encoder that leaves a field out.
@@ -31,20 +31,20 @@ Vectorize(meta) := { name : Str, write : meta -> Try(Str, Str), read : Str -> Tr
 
 	## `topK` (Workers default: 5), `namespace`, `returnValues`, `returnMetadata` (`None`, `Indexed`: the indexed
 	## fields only, `All`) and `filter` (the metadata filter of Vectorize, a `Js` object of the app). `max_bytes`: the limit of the
-	## result (default `Body.default_max`, MC11): it is not sent to Vectorize.
+	## result (default `Body.default_max_upstream`, MC11): it is not sent to Vectorize.
 	QueryOptions : { top_k ?: U64, namespace ?: Str, return_values ?: Bool, return_metadata ?: [None, Indexed, All], filter ?: Js, max_bytes ?: U64 }
 
 	## What `upsert`, `insert` and `deleteByIds` give: the id of the asynchronous mutation.
 	Mutation : { mutation_id : Str }
 
 	query : Vectorize(meta), List(F64) -> Io({ matches : List(Vectorize.Match(meta)), count : U64 }, [Infra([VectorizeErr(Io.Thrown), BadData(Str), TooLarge])])
-	query = |index, values| query_io(index, values, [], Body.default_max)
+	query = |index, values| query_io(index, values, [], Body.default_max_upstream)
 
 	query! : Vectorize(meta), List(F64) => Try({ matches : List(Vectorize.Match(meta)), count : U64 }, [Infra([VectorizeErr(Io.Thrown), BadData(Str), TooLarge])])
 	query! = |index, values| Io.run!(query(index, values))
 
 	query_with : Vectorize(meta), List(F64), Vectorize.QueryOptions -> Io({ matches : List(Vectorize.Match(meta)), count : U64 }, [Infra([VectorizeErr(Io.Thrown), BadData(Str), TooLarge])])
-	query_with = |index, values, opts| query_io(index, values, query_js(opts), opts.?max_bytes ?? Body.default_max)
+	query_with = |index, values, opts| query_io(index, values, query_js(opts), opts.?max_bytes ?? Body.default_max_upstream)
 
 	query_with! : Vectorize(meta), List(F64), Vectorize.QueryOptions => Try({ matches : List(Vectorize.Match(meta)), count : U64 }, [Infra([VectorizeErr(Io.Thrown), BadData(Str), TooLarge])])
 	query_with! = |index, values, opts| Io.run!(query_with(index, values, opts))
@@ -70,7 +70,7 @@ Vectorize(meta) := { name : Str, write : meta -> Try(Str, Str), read : Str -> Tr
 			[
 				Get(Root("env"), index.name),
 				Call(Slot(0), "getByIds", [Lit(Arr(ids.map(|id| Text(id))))]),
-				Call(Root("pf"), "limit", [Slot(1), Lit(Int(limit(Body.default_max)))]),
+				Call(Root("pf"), "limit", [Slot(1), Lit(Int(limit(Body.default_max_upstream)))]),
 			],
 			|r| match r {
 				Ok(Arr(items)) => stored_list(read, items).map_err(|why| Infra(BadData(why)))
@@ -328,3 +328,23 @@ expect match matches_of(read_meta, Obj([("count", Int(1)), ("matches", Arr([Obj(
 	Err(_) => Bool.False
 }
 expect matches_of(read_meta, Obj([("matches", Arr([Obj([("id", Text("a")), ("score", Num(0.75)), ("metadata", Obj([("genre", Int(1))]))])]))])).is_err()
+
+## The limits (the last `Int` argument) of the `pf` calls of a program (the MC11 tests below).
+pf_limits : List(Js.Op) -> List(I64)
+pf_limits = |prog| prog.keep_oks(|op| pf_limit(op))
+
+pf_limit : Js.Op -> Try(I64, [NoLimit])
+pf_limit = |op| match op {
+	Call(Root("pf"), _, args) => match args.last() {
+		Ok(Lit(Int(n))) => Ok(n)
+		_ => Err(NoLimit)
+	}
+	_ => Err(NoLimit)
+}
+
+# MC11: a Vectorize result is data that the app asked for: `Body.default_max_upstream` (8 MiB), not 1 MiB.
+expect {
+	index : Vectorize({ g : Str })
+	index = Vectorize.json("INDEX")
+	pf_limits(index.query([0.5]).ops) == [8_388_608] and pf_limits(index.get(["a"]).ops) == [8_388_608]
+}
