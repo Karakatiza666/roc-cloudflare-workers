@@ -269,7 +269,7 @@ Typed data of the app (`MODULES.md` MC5) does not become a `Js` tree. It crosses
 
 A `null` in a record (roc-cbor 0.5.0): the writer writes `null` for `Err(Null)` (and `Sql.null`) in a record field, and the strict reader gives a `null` value to the reader of the field. Each read path of a module has its own leniencies (the option `allow`, `MODULES.md` 1, "Null in a record"): a value from JS (an RPC argument or reply, a message of `Queue.json` and `Queue.v8`, the result of `Ai.run!`) reads with `Cbor.js_values` (`UndefinedAsNull`, `NullAsAbsent`: `undefined` and `null` of a field are no key), a D1 row with `Cbor.sql_rows` and `IntFromText`, data that Roc wrote and stores (a cell, a `Memo` value, an attachment) strict. A list item, a tuple item, a `Dict` value and the root keep `null` as `Err(Null)` of a `Try(a, [Null])`. No platform type has a `Try(a, [Null])` field in a record (checked in 0.0.2).
 
-The platform module `Cbor` (`platform/Cbor.roc`) and roc-cbor 0.6.0:
+The platform module `Cbor` (`platform/Cbor.roc`) and roc-cbor 0.6.1:
 
 | Item | Detail |
 | --- | --- |

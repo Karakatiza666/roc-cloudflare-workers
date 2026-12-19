@@ -59,8 +59,9 @@ pub fn Codec(comptime abi: type) type {
         const RocStr = abi.RocStr;
         const Bytes = abi.RocListWith(u8, false);
         const List = abi.RocList(Js);
-        const Field = abi.JsObj;
-        const Fields = abi.RocList(Field);
+        // The glue names the payload of `Obj`, a list (nightly 2026-12-18). The field record has no stable name.
+        const Fields = abi.JsObj;
+        const Field = std.meta.Child(std.meta.Child(@FieldType(Fields, "elements_ptr")));
         const Host = abi.RocHost;
 
         // HD1: the decoder writes these payloads in place. A changed glue fails the build here.

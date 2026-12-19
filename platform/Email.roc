@@ -158,8 +158,8 @@ sent = |r| match r {
 	Err(t) => Err(Infra(EmailErr(t)))
 }
 
-mail : Email.Mail
-mail = Email.Mail.new({
+test_mail : Email.Mail
+test_mail = Email.Mail.new({
 	from: "a@example.com",
 	to: "b@example.com",
 	headers: [Header.{ name: "Subject", value: "hi" }, Header.{ name: "X-Test", value: "1" }],
@@ -168,8 +168,8 @@ mail = Email.Mail.new({
 	can_be_forwarded: Bool.True,
 })
 
-expect mail.header("subject") == Ok("hi")
-expect mail.header("X-TEST") == Ok("1")
-expect mail.header("x-none") == Err(Missing)
+expect test_mail.header("subject") == Ok("hi")
+expect test_mail.header("X-TEST") == Ok("1")
+expect test_mail.header("x-none") == Err(Missing)
 expect sent(Ok(Obj([("messageId", Text("m1"))]))) == Ok({ message_id: "m1" })
 expect sent(Ok(Undefined)) == Ok({ message_id: "" })

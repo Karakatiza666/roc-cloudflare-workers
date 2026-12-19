@@ -1,4 +1,4 @@
-## Typed data as CBOR (MODULES.md MC5, API.md 5.2). The module wraps `Cbor` of the package `roc-cbor` 0.6.0, so an app
+## Typed data as CBOR (MODULES.md MC5, API.md 5.2). The module wraps `Cbor` of the package `roc-cbor` 0.6.1, so an app
 ## needs no `cbor` entry in its header: `import pf.Cbor`. Each type here is an alias of the type of the package, not a new
 ## type. An app that also adds the same package URL gets the same types, and values pass between the two.
 ##

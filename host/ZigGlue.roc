@@ -1,5 +1,5 @@
-# Copy of roc:src/glue/src/ZigGlue.roc at roc commit f79ae91d2f6aa4a25df8b96096d6bb8d7f6388e0
-# (2026-11-27, nightly-2026-11-27-f79ae91). The lines after this header are not changed.
+# Copy of roc:src/glue/src/ZigGlue.roc at roc commit 7727458f7d98dece892bbfb892131cd407ca69c2
+# (2026-12-18, nightly-2026-12-18-7727458). The lines after this header are not changed.
 # Copyright © 2019 Richard Feldman and subsequent Roc authors <roc-lang.org/authors>
 # Licensed under the Universal Permissive License (UPL), Version 1.0. See LICENSE.
 # bench/glue.sh runs it with `roc glue` to make host/roc_platform_abi.zig.
@@ -3149,7 +3149,11 @@ generate_default_allocators =
 	\\        const min_alignment: usize = @max(alignment, @alignOf(usize));
 	\\        const align_enum = std.mem.Alignment.fromByteUnits(min_alignment);
 	\\        const size_storage_bytes = min_alignment;
-	\\        const total_size = length + size_storage_bytes;
+	\\        // A length whose size prefix overflows `usize` cannot be allocated.
+	\\        const total_size = std.math.add(usize, length, size_storage_bytes) catch {
+	\\            env.roc_io.writeStderr("roc_alloc: out of memory\\n");
+	\\            env.roc_io.onFatal();
+	\\        };
 	\\
 	\\        const base_ptr = allocator.rawAlloc(total_size, align_enum, @returnAddress()) orelse {
 	\\            env.roc_io.writeStderr("roc_alloc: out of memory\\n");
@@ -3195,7 +3199,10 @@ generate_default_allocators =
 	\\        const old_base_ptr: [*]u8 = @ptrFromInt(@intFromPtr(ptr) - size_storage_bytes);
 	\\
 	\\        // Allocate new block
-	\\        const new_total_size = new_length + size_storage_bytes;
+	\\        const new_total_size = std.math.add(usize, new_length, size_storage_bytes) catch {
+	\\            env.roc_io.writeStderr("roc_realloc: out of memory\\n");
+	\\            env.roc_io.onFatal();
+	\\        };
 	\\        const new_base_ptr = allocator.rawAlloc(new_total_size, align_enum, @returnAddress()) orelse {
 	\\            env.roc_io.writeStderr("roc_realloc: out of memory\\n");
 	\\            env.roc_io.onFatal();

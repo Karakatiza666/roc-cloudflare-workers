@@ -241,7 +241,7 @@ get_io = |kv, key, cache_ttl_ms, max| {
 		[
 			Get(Root("env"), kv.name),
 			Call(Slot(0), "get", [Lit(Text(key)), Lit(Obj(read_options(cache_ttl_ms)))]),
-			Call(Root("pf"), "readMaybe", [Slot(1), Lit(Int(limit(max)))]),
+			Call(Root("pf"), "readMaybe", [Slot(1), Lit(Int(int_limit(max)))]),
 		],
 		|r| match r {
 			Ok(Undefined) => Err(NotFound)
@@ -260,7 +260,7 @@ meta_io = |kv, key, cache_ttl_ms, max| {
 		[
 			Get(Root("env"), kv.name),
 			Call(Slot(0), "getWithMetadata", [Lit(Text(key)), Lit(Obj(read_options(cache_ttl_ms)))]),
-			Call(Root("pf"), "kvMeta", [Slot(1), Lit(Int(limit(max)))]),
+			Call(Root("pf"), "kvMeta", [Slot(1), Lit(Int(int_limit(max)))]),
 		],
 		|r| match r {
 			Ok(Obj(fields)) => match field(fields, "value") {
@@ -353,8 +353,8 @@ min_cache_ttl_ms = 30_000
 seconds : U64 -> Js
 seconds = |ms| Int(Time.seconds_up(ms).to_i64_try() ?? I64.highest)
 
-limit : U64 -> I64
-limit = |n| n.to_i64_try() ?? I64.highest
+int_limit : U64 -> I64
+int_limit = |n| n.to_i64_try() ?? I64.highest
 
 ## The limit of `pf.readMaybe` is `TooLarge` (MC11). Each other throw is `KvErr`.
 error : Io.Thrown -> [KvErr(Io.Thrown), TooLarge]
