@@ -24,6 +24,7 @@ There is no npm package and no `package.json` in a project. The release notes ha
 
 | Release | URL for the app header | Built with |
 | --- | --- | --- |
+| 0.0.13 | `https://github.com/Karakatiza666/roc-cloudflare-workers/releases/download/0.0.13/Azj1xPoWJ9diRSuaPwhchcx1M1sHxtnbaH8M1CYam3NV.tar.zst` | `nightly-2026-12-18-7727458` |
 | 0.0.12 | `https://github.com/Karakatiza666/roc-cloudflare-workers/releases/download/0.0.12/DPWcTDdBdS1dqpjHiMJnu1GkneuUJDpiBBuLVTQQCurq.tar.zst` | `nightly-2026-11-27-f79ae91` |
 | 0.0.11 | `https://github.com/Karakatiza666/roc-cloudflare-workers/releases/download/0.0.11/5eJ6TM5UEB8cNyEx2CJJpcZWnuU5V3uWzbZxv7B85vvb.tar.zst` | `nightly-2026-11-27-f79ae91` |
 | 0.0.10 | `https://github.com/Karakatiza666/roc-cloudflare-workers/releases/download/0.0.10/Dfyn36P4a9t8519ZVXDkHrmvXA9cbzrjkN4YHJuVfkGd.tar.zst` | `nightly-2026-11-06-34f137a` |
