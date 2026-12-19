@@ -4004,6 +4004,23 @@ Tests:
 | `conformance/run.mjs`: 4 new `http` checks; the `kv`, `d1`, `ai`, `vectorize`, `objects` limit checks moved to 8 MiB (data above 8 MiB is `TooLarge`, 1.2 to 2.2 MB is `Ok`) | PASS (the `trap` checks need `bench/out/app_trap.wasm`) |
 | `conformance/reverts.mjs`: 4 new entries (the `Http.send` default, the `Response.json!` limit, the `Request.json!` limit, `Body.json_with!` `max_bytes`) | Each caught (two builds, two reverts each, on separate checks) |
 
+## Status of the move to nightly 2026-12-18 (for 0.0.13)
+
+The job `nightly-layout` failed with 12-17 and 12-18. The last nightly that passed was 12-16, with warnings.
+
+| Item | Cause | Change |
+| --- | --- | --- |
+| Glue | The glue names the payload of a tag as it is: `JsObj` is `RocList(record)`, not the record. `JsArrPayload` and `JsArrTag` are gone. | `host/ZigGlue.roc` from roc `7727458`, `host/roc_platform_abi.zig`. `host/cbor.zig` takes the field record from the list type. |
+| 7 warnings "duplicate definition" in the platform | A local name has the name of a top-level definition of the file | `Email.roc`: the test value is `test_mail`. `Kv.roc`: the function is `int_limit`. |
+| The same warnings in roc-cbor 0.6.0 | As above | roc-cbor 0.6.1 |
+| `bench/stack-test.mjs` failed (largest copy 71 % of the stack) | A level of `down!` takes 160 B of the wasm stack, and the native stack of V8 ended first | Two V8 flags give a larger native stack, so the wasm stack ends first again (copy 98.8 %) |
+| `bench/stats-test.mjs` failed (`livePeak` of 500 items is 1.39 times the one of 5 items, the limit is 1.5) | The app uses less memory with 12-18 (152,400 B; 212,176 B with 12-16) | The large request has 1000 items (2.2 times). The limit stays. |
+| The corpus app of `bench/perf` does not compile from 11-27 | roc-jwt 0.0.1 | roc-jwt 0.0.2 |
+
+`min_nightly` stays 2026-11-27: `research/min-nightly/try.sh` passes with 11-27 and 12-16 (conformance 530 passed).
+The known gap of `conformance/must-not-compile.sh` (an Rpc handler with no annotation) is still there with 12-18.
+`with_header` adds a header and does not replace one. This is the documented rule (`MODULES.md`, "Names"), so it stays.
+
 ## Done when
 
 - All tests above pass, and each fails when its change is reverted (the exceptions are in "Order of work").

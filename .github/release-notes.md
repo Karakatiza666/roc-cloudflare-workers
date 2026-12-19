@@ -28,19 +28,22 @@ The compatibility flag `enable_request_signal` is required in the Wrangler confi
 
 ## No `cbor` entry in the app header
 
-The platform has its own module `Cbor`: `import pf.Cbor`. It wraps roc-cbor 0.6.0, which the platform
+The platform has its own module `Cbor`: `import pf.Cbor`. It wraps roc-cbor 0.6.1, which the platform
 header takes by URL. An app needs no `cbor` entry and no `http` entry.
 
 An app may add the same roc-cbor URL. The types are the same: a `Cbor.Bytes` of `pf.Cbor` goes where a `Bytes`
 of the package is wanted. If the app adds another version of roc-cbor, its types are other types.
 
-## Breaking changes: read before the upgrade
+## Changes: read before the upgrade
 
-0.0.11 needs Roc nightly @NIGHTLY@ (older nightlies do not compile it) and moves to roc-cbor 0.6.0:
-`where [a.Cbor.Readable]` has no type argument, the reads give `Cbor.Error`, and a `Json.Parseable` row is closed.
-Read `README.md` "Changes in 0.0.11". The bytes of stored data do not change. The names in app code do not change.
+0.0.13 is built with Roc @NIGHTLY@. It gives 0 warnings with the nightlies from 2026-12-13 (0.0.12 gives
+"duplicate definition" warnings, and `roc build` exits with 2). It moves to roc-cbor 0.6.1: an app that adds the
+roc-cbor URL too moves to the same URL. The API and the bytes of stored data do not change.
+The oldest supported nightly is still nightly-2026-11-27-f79ae91. Read `README.md` "Changes in 0.0.13".
 
-Gap of this nightly: `method.on(handler!)` does not check the error type of an Rpc handler with no annotation.
+From 0.0.10 or older: read also "Changes in 0.0.11" (breaking changes) and "Changes in 0.0.12" (read limits).
+
+Gap of the compiler: `method.on(handler!)` does not check the error type of an Rpc handler with no annotation.
 Annotate each Rpc handler (`close_out! : Object.Self, {} => Try(U64, [StillOpen])`) to keep the check.
 
 ## Known gaps

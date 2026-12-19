@@ -2,7 +2,7 @@
 
 A Roc platform for Cloudflare Workers. The app compiles to a wasm32 reactor. The host is in Zig. Effects (fetch, D1, R2, KV, Cache API, Durable Object SQL) are direct-style hosted functions that wait on JS promises through JSPI.
 
-Status: phases A and B are built (`PLAN.md`). The release files are made by `scripts/bundle.sh` and published by `.github/workflows/release.yml` (`PLAN.md` 11). The latest release is 0.0.12: see "Changes in 0.0.12".
+Status: phases A and B are built (`PLAN.md`). The release files are made by `scripts/bundle.sh` and published by `.github/workflows/release.yml` (`PLAN.md` 11). The latest release is 0.0.13: see "Changes in 0.0.13".
 
 | Document | Content |
 | --- | --- |
@@ -18,7 +18,7 @@ Each release (tag `X.Y.Z`) has 1 file. The platform and the shim have the same v
 
 | File | Use |
 | --- | --- |
-| `<hash>.tar.zst` | The platform bundle. It goes in the header of the app. It has the Roc modules, `LICENSE`, the production host `targets/wasm32/host.wasm`, and the JS shim in `js/` (`index.js` and the other `*.js` files: `makeHandler`, `objectClass`, `entrypointClass`; `cli.mjs`: the command `sync`; `cfw.json`; `template/`). The packages `http` (roc-lang/http 2.0.0) and `cbor` (roc-cbor 0.6.0) stay URLs in the platform header: Roc downloads them. |
+| `<hash>.tar.zst` | The platform bundle. It goes in the header of the app. It has the Roc modules, `LICENSE`, the production host `targets/wasm32/host.wasm`, and the JS shim in `js/` (`index.js` and the other `*.js` files: `makeHandler`, `objectClass`, `entrypointClass`; `cli.mjs`: the command `sync`; `cfw.json`; `template/`). The packages `http` (roc-lang/http 2.0.0) and `cbor` (roc-cbor 0.6.1) stay URLs in the platform header: Roc downloads them. |
 
 There is no npm package and no `package.json` in a project. The release notes have the URL. The URL of the latest release:
 
@@ -37,6 +37,18 @@ There is no npm package and no `package.json` in a project. The release notes ha
 | 0.0.2 | `https://github.com/Karakatiza666/roc-cloudflare-workers/releases/download/0.0.2/f352LLRKJCZ4JJVEocp3H9e4e6Sxa6Ym5CxZ1GZCpfd.tar.zst` | `nightly-2026-10-31-f7bef6b` |
 
 Use the release URL. `dist/` of this repository is a local build of `scripts/bundle.sh` (gitignored). Its hash is not the hash of the release, so do not take a URL or a file from `dist/`.
+
+## Changes in 0.0.13
+
+0.0.13 moves the platform to Roc `nightly-2026-12-18-7727458` and roc-cbor 0.6.1. The API, the stored bytes and `min_nightly` (2026-11-27) do not change.
+
+| Item | Breaking? | Rule |
+| --- | --- | --- |
+| Roc nightly 2026-12-18 (7727458) | No | The release build uses `nightly-2026-12-18-7727458`. `min_nightly` of `js/cfw.json` stays `nightly-2026-11-27-f79ae91`: the conformance app builds and passes with 11-27, 12-16 and 12-18 (see "Supported nightlies"). |
+| 0 warnings with the newer nightlies | No | From nightly 2026-12-13 the compiler warns "duplicate definition" when a local name or an argument has the name of a top-level definition of the same file, and `roc build` exits with 2. 0.0.12 gives these warnings, some of them in roc-cbor 0.6.0. The builds of the platform, the examples and the conformance app now give 0 warnings (exit 0). |
+| roc-cbor 0.6.0 to 0.6.1 | Only for an app that adds roc-cbor | 0.6.1 only renames local names. An app that adds the roc-cbor URL too moves to the 0.6.1 URL (`examples/hello/with_cbor.roc`): the types of two versions are different types. |
+| Smaller and faster builds | No | This comes from the compiler. With 12-18 a small app builds in about 10 s and the conformance app in 1 min (11-27: 30 s to 6 min). The wasm is smaller: `bench/app.roc` 0.72 MB (1.34 MB with 11-27), the conformance app 10.7 MB (14.4 MB). |
+| Depth of a recursion | No | The frames on the wasm stack are smaller with 12-18, so a very deep recursion can end at the native stack of V8 ("Maximum call stack size exceeded") before the 1 MiB wasm stack ends. The request traps and the other requests continue, as before. |
 
 ## Changes in 0.0.12
 
@@ -180,7 +192,7 @@ The Roc API and the ABI do not change. An app built for 0.0.3 works with 0.0.4.
 | WebSockets: errors of `send!` and `close!`, who closed, subprotocols, a bounded receive queue (`MODULES.md` 12) | `send!` gave `Closed` for each throw. `close!` gave `{}` and dropped a throw. `WebSocket.Closed` was `{ code, reason, clean }`. A client could not read the subprotocol of the server, and a server could not pick one. The receive queue of a socket had no limit. A `receive!` after `close!` could give `Closed` with 1006 "Network connection lost." for a clean close (an `error` event of workerd was the close record). | `send!` of `WebSocket` and `Object.Socket`: `Try({}, [Closed, Infra([SocketErr(Thrown)])])` (`Closed` for a closing or closed socket). `close!`: `Try({}, [BadCode, TooLarge])`. `Closed` has `by : [Peer, Us, Transport]`. New: `WebSocket.accept_with!` (`protocols`, `max_queued_bytes`), `protocol`, `protocols`, `pick_protocol`, `default_max_queued_bytes`, `closed!` (the close record with no message taken), `extensions` (the `Sec-WebSocket-Extensions` of a client, `NotReported` for a server); `connect_with!` takes `max_queued_bytes`; `Object.Self.accept_with!` takes `protocols`. A message that comes while the queue holds 4 MiB or more closes the socket with 1008. A clean close gives its own code (`MODULES.md` 12.2, "The `error` event"). | Write `_ = socket.close!(...)` (or handle the `Try`) where `close!` was a statement. A match on the error of `send!` adds the `Infra` arm. A record pattern on a `WebSocket.Closed` names `by` (or `..`). An app that reads slowly from a fast peer sets `max_queued_bytes`. |
 | Roc nightly 2026-10-26 and later | The platform gave a warning (exit code 2). | `roc check` and `roc build` of the platform and the examples give 0 errors and 0 warnings. The nightlies 2026-10-19, 2026-10-26 and 2026-10-27 work too. `compat/last-stack-first-nightly` pins 2026-10-31 (f7bef6b), the nightly of the release build. From nightly 2026-10-28, the compiler adds 3 exports to each wasm module (`__stack_pointer`, `__stack_low`, `__stack_high`) and a maximum memory of 4 GiB minus the stack (65,520 pages). The platform does not use the 3 exports: the host owns the stack pointer. | A top-level `Io` value that another module joins with other `Infra(...)` errors is a type mismatch at `?` on 10-21 and later: write it as a function (`MODULES.md` 9). A `Memo` has no such problem in 0.0.2 (the row above). |
 
-The platform header has roc-cbor 0.6.0: an app that adds the roc-cbor URL too uses the same URL (`examples/hello/with_cbor.roc`).
+The platform header has roc-cbor 0.6.1: an app that adds the roc-cbor URL too uses the same URL (`examples/hello/with_cbor.roc`).
 
 The module names do not change. `MODULES.md` 1, "Modules", now marks the low-level modules (`Cbor`, `Native`, `Io`, `Js`): an app needs only `Cbor`, `Native` and the `Io` functions `run!`, `both!`, `all!`, `race!`, `timeout`. `Io.new` and `Io.sync` (for a binding author) stay in `Io`: they cannot move to `Js` (Roc refuses the import cycle).
 
@@ -188,11 +200,13 @@ Needs: a Roc nightly (see "Supported nightlies"), Node (JSPI: the tests use Node
 
 ### Supported nightlies
 
-Supported nightlies: only `nightly-2026-11-27-f79ae91` (the `min_nightly` of `js/cfw.json` and the build of 0.0.11, `compat/last-stack-first-nightly`). A later nightly is not checked before a release: the scheduled job `nightly-layout` builds and tests each new one, and it opens at most one issue in 7 days (`ISSUE_PERIOD_DAYS` in `.github/workflows/nightly-layout.yml`). The nightlies of 0.0.10 and older do not compile 0.0.11: use the release of the table above that has your nightly.
+Supported nightlies: `nightly-2026-11-27-f79ae91` (the `min_nightly` of `js/cfw.json`) to `nightly-2026-12-18-7727458` (the build of 0.0.13, `compat/last-stack-first-nightly`). A later nightly is not checked before a release: the scheduled job `nightly-layout` builds and tests each new one, and it opens at most one issue in 7 days (`ISSUE_PERIOD_DAYS` in `.github/workflows/nightly-layout.yml`). The nightlies of 0.0.10 and older do not compile 0.0.11: use the release of the table above that has your nightly.
 
 | Nightly | Result |
 | --- | --- |
-| 2026-11-27 (f79ae91) | The release build of 0.0.11 and its `min_nightly`. See "Changes in 0.0.11" |
+| 2026-12-18 (7727458) | The release build of 0.0.13. All tests pass. See "Changes in 0.0.13" |
+| 2026-12-16 (0107675) | Pass with 0.0.13 (`research/min-nightly/try.sh`: conformance 530 passed, 0 warnings) |
+| 2026-11-27 (f79ae91) | The release build of 0.0.11 and 0.0.12, and the `min_nightly`. Pass with 0.0.13 (conformance 530 passed, 0 warnings). See "Changes in 0.0.11" |
 | 2026-11-07 to 2026-11-26 | Not supported. 11-07 to 11-09: the compiler panics on the conformance app. 11-10 to 11-24: not checked with the port (the job `nightly-layout` failed on the codec changes). 11-25 and 11-26: the job failed on `minimum_memory`. 11-26 with the port of 0.0.11: a `roc build --opt=speed` did not finish in 6 min (the `TraceItem` parser before its fix) |
 | 2026-11-06 (34f137a) | The release build of 0.0.8 to 0.0.10. Not supported by 0.0.11 (roc-cbor 0.6.0 does not compile with it) |
 | 2026-10-31 (f7bef6b) | The release build of 0.0.2 and 0.0.3. All tests passed then |
@@ -348,7 +362,7 @@ event! = |e| worker.event!(e)
 roc build --target=wasm32 --no-cache --output=app.wasm main.roc
 ```
 
-Use the default build mode (`--opt=speed`) or `--opt=size` for a release. `--opt=dev` also works for the platform: with roc-cbor 0.6.0 its own typed reads (D1 rows, a BLOB, `Memo` values, RPC and queue data) are right in a dev build. Your own code is not safe in a dev build when it calls `I128.to_u8_try`, `I128.to_u16_try`, `I128.to_i8_try` or `I128.to_i16_try`: on nightly 2026-10-31 the wasm32 dev backend gives a wrong result for them, until [roc-lang/roc#12782](https://github.com/roc-lang/roc/issues/12782) is fixed. Convert through `I64`, or build with `speed`.
+Use the default build mode (`--opt=speed`) or `--opt=size` for a release. `--opt=dev` also works for the platform: with roc-cbor 0.6.1 its own typed reads (D1 rows, a BLOB, `Memo` values, RPC and queue data) are right in a dev build. Your own code is not safe in a dev build when it calls `I128.to_u8_try`, `I128.to_u16_try`, `I128.to_i8_try` or `I128.to_i16_try`: on nightly 2026-10-31 the wasm32 dev backend gives a wrong result for them, until [roc-lang/roc#12782](https://github.com/roc-lang/roc/issues/12782) is fixed. Convert through `I64`, or build with `speed`.
 
 **Stack size.** The platform header has `initial_stack_size: 1048576` (1 MiB). A speed or size build uses it. A `--opt=dev` build needs more: its frames are large ([roc-lang/roc#12922](https://github.com/roc-lang/roc/issues/12922)), and the derived CBOR codec of a value nested 50 levels deep overflows 1 MiB (the request traps with "memory access out of bounds"). The header cannot depend on `--opt`, so add `--wasm-stack-size=2097152` (2 MiB) to a dev build: `roc build --opt=dev --target=wasm32 --wasm-stack-size=2097152 --output=app.wasm main.roc`. The flag replaces the header value, and the host reads the stack from the linker, so nothing else changes. A dev build without the flag keeps 1 MiB. `bench/stack-modes.sh` checks all of this (stack sizes of speed, size and dev builds, a value nested 50 levels deep in dev, and a control that fails at 1 MiB). The size for dev builds of the Talon scripts of the repository is in `compat/dev-stack-size`.
 
