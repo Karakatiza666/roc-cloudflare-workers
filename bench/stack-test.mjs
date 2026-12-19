@@ -1,4 +1,8 @@
-// PLAN.md 12a-stack: test of the stack copy. node bench/stack-test.mjs bench/out/app_stack.wasm [rounds=5]
+// PLAN.md 12a-stack: test of the stack copy.
+// node --stack-size=3900 --wasm-stack-switching-stack-size=3900 bench/stack-test.mjs bench/out/app_stack.wasm [rounds=5]
+// The two flags give V8 a larger native stack, so that the wasm stack (1 MiB) ends first. With nightly 2026-12-18 a level
+// takes 160 B of the wasm stack and about 210 B of the native stack: with the defaults of V8 (984 KB) the native stack
+// ends at 71 % of the wasm stack ("Maximum call stack size exceeded"), and no wasm overflow is tested.
 // First the probe: the deepest depth `max` that fits in the stack (one task alone, 3 waits). The frame size comes from
 // the compiler (256 B per level with nightly 10-12 before 8h wave C, about 470 B after it), so a fixed depth is not
 // sound: depth 4,000 overflowed the 1 MiB stack after 8h wave C, and the test failed (first release run, PLAN.md).

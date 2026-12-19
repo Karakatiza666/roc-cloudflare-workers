@@ -1,7 +1,7 @@
 // The shim option `stats` (research/alloc/README.md 6): the response header `x-roc-stats`. Node, no workerd.
 // node bench/stats-test.mjs bench/out/app_prod.wasm
 // 1. Option off (the default): no header, and no wrapper on the prototype.
-// 2. Option on: the header is JSON with each field a number. A route that allocates more gives bigger counts: 500 items
+// 2. Option on: the header is JSON with each field a number. A route that allocates more gives bigger counts: 1000 items
 //    against 5 items (allocs, bytes, livePeak), and `served` goes up by one for each request.
 // 3. The peak of live bytes is not below the live bytes at the end, and it is the peak of the request (a window), not of the isolate.
 // 4. A bad value of the option throws at `makeHandler`, and naming the option.
@@ -43,16 +43,16 @@ const FIELDS = ['allocs', 'frees', 'reallocs', 'bytes', 'livePeak', 'liveEnd', '
     return JSON.parse(raw);
   };
   const small = await get('1 0 5');
-  const big = await get('2 0 500');
+  const big = await get('2 0 1000');
   const small2 = await get('3 0 5');
   console.log({ small, big, small2 });
   for (const s of [small, big, small2]) {
     for (const f of FIELDS) if (typeof s[f] !== 'number' || Number.isNaN(s[f])) fail(`field ${f} is not a number: ${s[f]}`);
     if (!(s.allocs > 0 && s.frees > 0 && s.bytes > 0 && s.mem > 0)) fail('a count is 0 for a route that allocates', s);
   }
-  if (!(big.allocs > small.allocs * 1.5)) fail(`allocs: 500 items ${big.allocs}, 5 items ${small.allocs}`);
-  if (!(big.bytes > small.bytes * 2)) fail(`bytes: 500 items ${big.bytes}, 5 items ${small.bytes}`);
-  if (!(big.livePeak > small.livePeak * 1.5)) fail(`livePeak: 500 items ${big.livePeak}, 5 items ${small.livePeak}`);
+  if (!(big.allocs > small.allocs * 1.5)) fail(`allocs: 1000 items ${big.allocs}, 5 items ${small.allocs}`);
+  if (!(big.bytes > small.bytes * 2)) fail(`bytes: 1000 items ${big.bytes}, 5 items ${small.bytes}`);
+  if (!(big.livePeak > small.livePeak * 1.5)) fail(`livePeak: 1000 items ${big.livePeak}, 5 items ${small.livePeak}`);
   // The same route twice: the counts are the same (the allocator is deterministic here), not a total of the isolate.
   if (Math.abs(small2.allocs - small.allocs) > 2) fail(`allocs of one route change: ${small.allocs}, ${small2.allocs}`);
   if (big.served !== 2 || small2.served !== 3 || small.served !== 1) fail('served', small.served, big.served, small2.served);

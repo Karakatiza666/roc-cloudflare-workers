@@ -41,7 +41,7 @@ const TESTS = {
   'layout-test': () => [process.execPath, ['bench/layout-test.mjs', 'bench/out/app.wasm']],
   'entry-test': () => [process.execPath, ['bench/entry-test.mjs', 'bench/out/app_events.wasm']],
   'tasks-test': () => [process.execPath, ['bench/tasks-test.mjs']],
-  'stack-test': () => [process.execPath, ['bench/stack-test.mjs', 'bench/out/app_stack.wasm']],
+  'stack-test': () => [process.execPath, ['--stack-size=3900', '--wasm-stack-switching-stack-size=3900', 'bench/stack-test.mjs', 'bench/out/app_stack.wasm']],
   'checkheap-test': () => [process.execPath, ['bench/checkheap-test.mjs', 'bench/out/app.wasm']],
   'program-test': () => [process.execPath, ['bench/program-test.mjs']],
   'bindings-test': () => [process.execPath, ['bench/bindings-test.mjs', 'bench/out']],

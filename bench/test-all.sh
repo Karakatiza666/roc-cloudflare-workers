@@ -40,7 +40,7 @@ for t in log-test oom-test wait-test trapclean-test tasktable-test deadline-test
 done
 for w in 16 256 4096; do step "wild.mjs $w" node bench/wild.mjs bench/out/app.wasm "$w"; done
 for t in checkheap-test checkevery-test; do step "$t.mjs" node "bench/$t.mjs" bench/out/app.wasm; done
-step "stack-test.mjs" node bench/stack-test.mjs bench/out/app_stack.wasm
+step "stack-test.mjs" node --stack-size=3900 --wasm-stack-switching-stack-size=3900 bench/stack-test.mjs bench/out/app_stack.wasm
 step "tasks-test.mjs" node bench/tasks-test.mjs
 step "cpu-test.mjs" node bench/cpu-test.mjs
 step "cancel-test.mjs (--expose-gc)" node --expose-gc --no-concurrent-sparkplug --no-concurrent-recompilation bench/cancel-test.mjs bench/out/app.wasm
